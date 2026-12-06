@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import type { Db, DbHandle } from '../../src/server/store/types';
 import { createPgDb } from '../../src/server/store/pg';
 import { createSqliteDb } from '../../src/server/store/sqlite';
+import { createD1Db } from '../../src/server/store/d1';
+import { FakeD1Database } from './fake-d1';
 
 export function migrationStatements(): string[] {
   const sql = readFileSync(join(process.cwd(), 'db', 'migrations', '001_initial.sql'), 'utf8');
@@ -59,4 +61,22 @@ export async function createSqliteTestDatabase(): Promise<TestDatabase> {
   const handle = createSqliteDb(':memory:');
   await migrate(handle.db);
   return { label: 'sqlite', handle, db: handle.db };
+}
+
+/** D1 アダプタ本体（prepare/bind/all/run/batch）を FakeD1 経由で検証する。 */
+export async function createD1AdapterTestDatabase(): Promise<TestDatabase> {
+  const fake = new FakeD1Database();
+  const handle = createD1Db(fake);
+  await handle.db.run('PRAGMA foreign_keys = ON');
+  await migrate(handle.db);
+  return {
+    label: 'd1-adapter',
+    handle: {
+      db: handle.db,
+      close: async () => {
+        fake.raw.close();
+      },
+    },
+    db: handle.db,
+  };
 }

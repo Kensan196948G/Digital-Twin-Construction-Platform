@@ -2,7 +2,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/server/app';
 import { seedDemo } from '../../src/server/domain/demo';
 import { sha256Hex } from '../../src/server/auth';
-import { createPgTestDatabase, createSqliteTestDatabase, type TestDatabase } from '../helpers/db';
+import {
+  createD1AdapterTestDatabase,
+  createPgTestDatabase,
+  createSqliteTestDatabase,
+  type TestDatabase,
+} from '../helpers/db';
 
 const PASSWORD = 'test-password';
 const SESSION_SECRET = 'test-session-secret-0123456789abcdef';
@@ -282,3 +287,4 @@ async function runSuite(factory: Factory, label: string): Promise<void> {
 
 await runSuite(createPgTestDatabase, 'postgres');
 await runSuite(createSqliteTestDatabase, 'sqlite');
+await runSuite(createD1AdapterTestDatabase, 'd1-adapter');
