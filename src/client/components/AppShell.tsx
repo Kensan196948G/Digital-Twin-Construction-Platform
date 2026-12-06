@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import type { MeDto } from '../../shared/types';
 import { Icon } from './Icon';
@@ -31,6 +31,12 @@ export function AppShell({
   onLogout: () => void;
   children: ReactNode;
 }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
   return (
     <div className="layout">
       <aside>
@@ -49,6 +55,10 @@ export function AppShell({
             {project ? `${project.code} ・ ${project.asOfDate} 時点` : 'Seedを投入してください'}
             <br />
             {project ? `BAC ${formatOku(project.bac, 1)}` : ''}
+          </div>
+          <div className="live-clock" aria-label="現在時刻">
+            <span className="live-dot" />
+            LIVE {now.toLocaleTimeString('ja-JP', { hour12: false })}
           </div>
         </div>
 
@@ -93,7 +103,7 @@ export function AppShell({
         </div>
       </aside>
 
-      <main>{children}</main>
+      <main className="page-shell">{children}</main>
     </div>
   );
 }
