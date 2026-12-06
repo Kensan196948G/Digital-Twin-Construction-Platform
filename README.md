@@ -242,7 +242,7 @@ pnpm dev:web
 | ESLint                     |  ✅ 0 errors  | `eslint .`                                                                                                                 |
 | Prettier                   |      ✅       | `prettier --check .`                                                                                                       |
 | Unit テスト                |   ✅ 17/17    | `tests/unit/evm.test.ts`                                                                                                   |
-| Integration テスト         |   ✅ 36/36    | PostgreSQL 12 + SQLite 12 + D1アダプタ 12（`tests/integration/api.test.ts`）                                               |
+| Integration テスト         |   ✅ 44/44    | PostgreSQL 12 + SQLite 12 + D1アダプタ 12 + Accessロール 8（`tests/integration/`）                                               |
 | Production build           |      ✅       | Vite + esbuild（`dist/`）                                                                                                  |
 | Secret scan                | ✅ 0 findings | `scripts/secret-scan.mjs`                                                                                                  |
 | 実ブラウザ E2E             | ✅ 25ステップ | Chrome + Playwright、[スクリーンショット](docs/evidence/e2e/)                                                              |

@@ -34,6 +34,26 @@ PreviewはCloudflare Access（One-time PIN）で保護するため、`scripts/pr
 
 `scripts/preview-smoke.mjs` はローカル（`AUTH_MODE=password`）のAPIスモークとして使う。ローカルdry-runは12/12 PASS済み。
 
+### 0.3 Staging配備結果（2026-12-06）
+
+| 項目             | 実測値                                                                                                                |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------- |
+| URL              | **https://evm-stg.mirai-dx-platform.com**                                                                             |
+| Worker           | `dtcp-5d-evm-preview` / version `4a9d9704-92f4-4526-91db-5786dabf8add`                                                |
+| カスタムドメイン | `evm-stg.mirai-dx-platform.com`（Workers custom domain）                                                              |
+| Accessアプリ     | `5D EVM (MVP/Staging)` / ID `af140e34-4ea0-4308-801a-0819b429fdcb`                                                    |
+| Accessグループ   | `5D EVM Users` / ID `8208b418-6882-48a6-befc-7d41640845b2`（include 2名）                                             |
+| Accessポリシー   | `Allow 5D EVM users` / ID `d717ea16-2bb0-4701-8a6e-91653faa69c9`（allow / group参照）                                 |
+| Accessゲート     | `/`・`/api/health` とも **302 → winter-lake-f4c9.cloudflareaccess.com**。偽装ヘッダでも本体非表示（Playwrightで確認） |
+| D1 Seed          | projects 1 / elements 22 / events 20 / snapshots 10 / app_users 2（admin 1・user 1）                                  |
+| メール一致       | Accessグループの2名と `app_users` の2名が**完全一致**                                                                 |
+| Secrets          | `ADMIN_EMAIL` / `USER_EMAIL` 設定済み（値は非表示）                                                                   |
+| 未確認           | **実Accessログイン（OTP）後の画面操作**。手動で2名がログインして確認する必要がある                                    |
+| 本番初期         | `evm.mirai-dx-platform.com` は**未作成**（Staging確認後）                                                             |
+| CI               | `.github/workflows/ci.yml` を作成済み。**GitHub上の実行はこれから**                                                   |
+
+証拠: `docs/evidence/preview/access-login.png`（Accessログイン画面）
+
 ## 1. 環境
 
 | 環境               | 用途               | 基盤                        | DB                          | 公開範囲                                      |
