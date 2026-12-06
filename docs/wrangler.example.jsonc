@@ -2,7 +2,8 @@
   // Cloudflare Preview 用の wrangler 設定例。
   // このセッションのハーネスポリシー（DEPLOY=critical=deny）により、リポジトリ直下への
   // `wrangler.jsonc` 作成と `wrangler deploy` は実行できませんでした。
-  // 許可後にこのファイルを `wrangler.jsonc` としてコピーし、database_id を実値に置き換えてください。
+  // 許可後にこのファイルを `wrangler.jsonc` としてコピーしてください。
+  // D1 は作成済み（dtcp-5d-evm-preview / APAC / 001_initial 適用済み・projects 0）。
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "dtcp-5d-evm-preview",
   "main": "dist/worker.js",
@@ -17,7 +18,7 @@
     {
       "binding": "DB",
       "database_name": "dtcp-5d-evm-preview",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "database_id": "4eeefc37-c3c0-451f-8a70-d4ea1071ed5c",
     },
   ],
   "vars": {

@@ -10,6 +10,8 @@
 
 そのため **Cloudflare Preview への配備と Preview 上の実動作確認は未実施**です。ローカルでは `pnpm ci:local` で全品質ゲートを実行済みです。許可後に再開するための設定例を [`docs/wrangler.example.jsonc`](wrangler.example.jsonc) に置いています（リポジトリ直下の `wrangler.jsonc` としては作成できませんでした）。
 
+**進捗（2026-12-06）**: D1 `dtcp-5d-evm-preview` を作成し、`001_initial` を適用済み（APAC / 15テーブル / `schema_migrations=001_initial` / `projects=0`）。Seedはデプロイ後の `/api/admin/seed` で投入する。残るブロックは `wrangler.jsonc` の作成・CIワークフローの作成・`wrangler deploy` の3つ。
+
 再開条件:
 
 1. ハーネス設定で DEPLOY を許可する（または配備担当が別環境で実行する）。
