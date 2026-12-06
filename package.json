@@ -24,6 +24,7 @@
     "db:seed": "tsx scripts/seed.ts",
     "secret:scan": "node scripts/secret-scan.mjs",
     "ci:local": "bash scripts/ci-local.sh",
+    "preview:smoke": "node scripts/preview-smoke.mjs",
     "e2e:local": "node tests/e2e/smoke.mjs"
   },
   "dependencies": {

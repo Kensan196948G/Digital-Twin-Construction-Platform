@@ -75,6 +75,12 @@ E2E_BASE_URL='http://127.0.0.1:8790' E2E_PASSWORD='<demo-password>' pnpm e2e:loc
 
 `node:sqlite` の上に D1 の `prepare / bind / all / run / batch` を実装したフェイクを使い、**`src/server/store/d1.ts` のアダプタ本体**を検証する。SQL方言だけでなく、D1のバインドAPIとバッチ（50件チャンク）の経路をローカルで確認できる。実際のCloudflare D1ランタイムはPreview配備後に確認する。
 
+### Previewスモーク（`scripts/preview-smoke.mjs`, 12チェック）
+
+配備後にPreviewで実行するAPIスモーク。Health / セキュリティヘッダ / ログイン / プロジェクト / ダッシュボード / 紐づけ率 / 静的UI / CSP / 監査ログを確認し、`--mutate` では完了確定→承認→再読込の永続性も確認する。パスワードは出力に含めない。
+
+ローカルでのドライラン（`--mutate`、2026-12-06）: **12/12 PASS**（EV 5.99億→6.24億、再読込後も保持、監査3行）。**Cloudflare Previewでの実行は未実施**。
+
 ## 3. 実行結果（2026-12-06 時点）
 
 | 検査                      | 結果                                         | 証拠                                                 |
