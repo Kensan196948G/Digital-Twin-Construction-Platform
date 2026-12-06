@@ -1,4 +1,4 @@
-import type { DashboardDto } from '../../shared/types';
+import type { DashboardDto, MeDto } from '../../shared/types';
 import { api } from '../api';
 import { messageOf, useApiData, useToast } from '../hooks';
 import type { ProjectLite } from '../components/AppShell';
@@ -30,7 +30,7 @@ function metricTone(value: number, warn: number, bad: number): 'ok' | 'warn' | '
   return 'ok';
 }
 
-export function DashboardPage({ project }: { project: ProjectLite }) {
+export function DashboardPage({ project, me }: { project: ProjectLite; me: MeDto }) {
   const { data, loading, error, refresh, setData } = useApiData<DashboardDto>(
     () => api.dashboard(project.id),
     [project.id],
@@ -219,7 +219,13 @@ export function DashboardPage({ project }: { project: ProjectLite }) {
             <h2>承認待ちの完了確定</h2>
             <span className="hint">{data.pending.count}件</span>
           </div>
-          <PendingList items={data.pending.items} busyId={busyId} onDecide={decide} compact />
+          <PendingList
+            items={data.pending.items}
+            busyId={busyId}
+            onDecide={decide}
+            canApprove={me.role === 'admin'}
+            compact
+          />
           <div className="note">
             承認するとこの現場を即時再計算し、スナップショットを保存します（二者確認）。
           </div>

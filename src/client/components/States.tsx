@@ -109,3 +109,20 @@ export function Toast({
 export function Spinner() {
   return <span className="spinner" aria-hidden="true" />;
 }
+
+export function ForbiddenPage() {
+  return (
+    <div style={{ maxWidth: 720 }}>
+      <PageHeader
+        title="管理者のみ利用できます"
+        lead="この画面は承認者・管理者ロールに限定されています"
+      />
+      <div className="card pad">
+        <EmptyState icon="shield" title="権限がありません">
+          承認・原価・再ベースライン・監査の操作は管理者が行います。
+          利用者ロールでは、ダッシュボードの閲覧と完了確定の起票ができます。
+        </EmptyState>
+      </div>
+    </div>
+  );
+}

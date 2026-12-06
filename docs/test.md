@@ -32,7 +32,7 @@ CI（`.github/workflows/ci.yml`）は **ハーネスポリシー（DEPLOY=critic
 - 部材↔予算の按分率検証（予算項目ごとに合計100%でない場合の検出）
 - 判定: 14日未満は計画どおり、14日以上で要注意、0.90未満で要対策、EAC5%超で要対策
 
-### Integration（`tests/integration/api.test.ts`, 36件 = PostgreSQL 12 + SQLite 12 + D1アダプタ 12）
+### Integration（`tests/integration/`, 44件 = API 36 + Accessロール 8）
 
 同じシナリオを **PostgreSQL・SQLite・D1アダプタ** の3経路で実行:
 
@@ -47,6 +47,10 @@ CI（`.github/workflows/ci.yml`）は **ハーネスポリシー（DEPLOY=critic
 9. 対策記録の作成
 10. 監査ログに approve / rebaseline / create が残る
 11. Seedの冪等性（再実行で重複しない）
+
+### Accessロール（`tests/integration/auth-access.test.ts`, 8件）
+
+`AUTH_MODE=access` で、Accessヘッダのメールを `app_users` と照合する。未ヘッダ401、未登録403、利用者403/管理者200のマトリクス、パスワードログイン無効、ログアウトURLを検証する。
 
 ### Browser E2E（`tests/e2e/smoke.mjs`, 25ステップ）
 
@@ -71,6 +75,15 @@ E2E_BASE_URL='http://127.0.0.1:8790' E2E_PASSWORD='<demo-password>' pnpm e2e:loc
 10. 監査ログ 5行、部材・予算の紐づけ率90%
 11. ブラウザのJSエラーなし
 
+### AccessロールE2E（`tests/e2e/access-roles.mjs`, 4シナリオ）
+
+`AUTH_MODE=access` のローカルAPIにヘッダを注入し、次を確認する。
+
+1. 利用者: 管理ナビ（対策・監査）が非表示、承認ボタンが「承認は管理者」
+2. 利用者: `/actions` 直接アクセスで「管理者のみ利用できます」
+3. 利用者: 完了確定の起票ができる
+4. 管理者: 管理ナビと承認ボタンが表示される
+
 ### D1アダプタ（`tests/helpers/fake-d1.ts` + 12件）
 
 `node:sqlite` の上に D1 の `prepare / bind / all / run / batch` を実装したフェイクを使い、**`src/server/store/d1.ts` のアダプタ本体**を検証する。SQL方言だけでなく、D1のバインドAPIとバッチ（50件チャンク）の経路をローカルで確認できる。実際のCloudflare D1ランタイムはPreview配備後に確認する。
@@ -83,19 +96,20 @@ E2E_BASE_URL='http://127.0.0.1:8790' E2E_PASSWORD='<demo-password>' pnpm e2e:loc
 
 ## 3. 実行結果（2026-12-06 時点）
 
-| 検査                      | 結果                                         | 証拠                                                 |
-| ------------------------- | -------------------------------------------- | ---------------------------------------------------- |
-| `pnpm typecheck`          | ✅ 成功（exit 0）                            | `tsc --noEmit`                                       |
-| `pnpm lint`               | ✅ 0 errors                                  | `eslint .`                                           |
-| `pnpm format:check`       | ✅ 成功                                      | `prettier --check .`                                 |
-| `pnpm test:unit`          | ✅ 17/17                                     | vitest                                               |
-| `pnpm test:integration`   | ✅ 36/36（PostgreSQL + SQLite + D1アダプタ） | vitest                                               |
-| `pnpm build`              | ✅ 成功                                      | Vite + esbuild（`dist/client`, `dist/worker.js`）    |
-| `pnpm secret:scan`        | ✅ 0 findings                                | `scripts/secret-scan.mjs`                            |
-| 実ブラウザE2E             | ✅ 25/25ステップ                             | `tests/e2e/smoke.mjs` / `docs/evidence/e2e/`         |
-| OpenDesign anti-slop lint | ✅ 0 findings                                | `lintArtifact`（`docs/design/ui-mockup.html`）       |
-| GitHub Actions CI         | 🚧 未設定                                    | ハーネスの DEPLOY ポリシーで workflow を作成できない |
-| Cloudflare Preview 実動作 | 🚧 未実施                                    | 同上。Preview URL・SHA・確認日時は未取得             |
+| 検査                      | 結果                                | 証拠                                                 |
+| ------------------------- | ----------------------------------- | ---------------------------------------------------- |
+| `pnpm typecheck`          | ✅ 成功（exit 0）                   | `tsc --noEmit`                                       |
+| `pnpm lint`               | ✅ 0 errors                         | `eslint .`                                           |
+| `pnpm format:check`       | ✅ 成功                             | `prettier --check .`                                 |
+| `pnpm test:unit`          | ✅ 17/17                            | vitest                                               |
+| `pnpm test:integration`   | ✅ 44/44（API 36 + Accessロール 8） | vitest                                               |
+| `pnpm build`              | ✅ 成功                             | Vite + esbuild（`dist/client`, `dist/worker.js`）    |
+| `pnpm secret:scan`        | ✅ 0 findings                       | `scripts/secret-scan.mjs`                            |
+| 実ブラウザE2E             | ✅ 25/25ステップ                    | `tests/e2e/smoke.mjs` / `docs/evidence/e2e/`         |
+| AccessロールE2E           | ✅ 4シナリオ                        | `tests/e2e/access-roles.mjs` / `12〜14.png`          |
+| OpenDesign anti-slop lint | ✅ 0 findings                       | `lintArtifact`（`docs/design/ui-mockup.html`）       |
+| GitHub Actions CI         | 🚧 未設定                           | ハーネスの DEPLOY ポリシーで workflow を作成できない |
+| Cloudflare Preview 実動作 | 🚧 未実施                           | 同上。Preview URL・SHA・確認日時は未取得             |
 
 ### E2Eスクリーンショット（証拠）
 

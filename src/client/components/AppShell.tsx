@@ -15,9 +15,9 @@ export interface ProjectLite {
 const NAV = [
   { to: '/', label: 'ダッシュボード', icon: 'grid' as const, end: true },
   { to: '/progress', label: '完了確定', icon: 'check' as const },
-  { to: '/actions', label: '対策・再ベースライン', icon: 'wrench' as const },
+  { to: '/actions', label: '対策・再ベースライン', icon: 'wrench' as const, adminOnly: true },
   { to: '/elements', label: '部材・予算の紐づけ', icon: 'link' as const },
-  { to: '/audit', label: '監査ログ', icon: 'shield' as const },
+  { to: '/audit', label: '監査ログ', icon: 'shield' as const, adminOnly: true },
 ];
 
 export function AppShell({
@@ -54,7 +54,7 @@ export function AppShell({
 
         <div className="nav-label">NAVIGATION</div>
         <nav>
-          {NAV.map((item) => (
+          {NAV.filter((item) => !item.adminOnly || me.role === 'admin').map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -77,7 +77,7 @@ export function AppShell({
           <div className="session-meta">
             <b>{me.user}</b>
             <small>
-              {me.appEnv}
+              {me.role === 'admin' ? '管理者' : '利用者'} ・ {me.appEnv}
               {me.demoMode ? ' ・ demo' : ''}
             </small>
           </div>
