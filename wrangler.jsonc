@@ -1,0 +1,34 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dtcp-5d-evm-preview",
+  "main": "dist/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+  "workers_dev": false,
+  "routes": [
+    {
+      "pattern": "evm-stg.mirai-dx-platform.com",
+      "custom_domain": true,
+    },
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dtcp-5d-evm-preview",
+      "database_id": "4eeefc37-c3c0-451f-8a70-d4ea1071ed5c",
+    },
+  ],
+  "vars": {
+    "APP_ENV": "preview",
+    "DEMO_MODE": "1",
+    "AUTH_MODE": "access",
+  },
+  "observability": {
+    "enabled": true,
+  },
+}

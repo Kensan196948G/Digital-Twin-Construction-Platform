@@ -1,9 +1,17 @@
 # Cloudflare ドメイン・Access・アカウント設計
 
-状態: **承認済み（2026-12-06 / 選択1）・アプリ側実装済み・Cloudflare適用はDEPLOY許可待ち**
+状態: **Staging適用済み（2026-12-06 / 選択1）・本番初期 `evm` は未作成**
 対象: `mirai-dx-platform.com`（Cloudflare Zone: active / Free Website / APAC）
 アカウント: `<CLOUDFLARE_ACCOUNT>`
-実メールアドレスは**リポジトリに保存しない**。Cloudflare Accessと実行環境のSecretで設定する。
+
+Stagingの適用結果:
+
+- Worker `dtcp-5d-evm-preview`（version `4a9d9704`）を `evm-stg.mirai-dx-platform.com` に配備済み。
+- Accessアプリ `5D EVM (MVP/Staging)`、グループ `5D EVM Users`（2名）、ポリシー `Allow 5D EVM users` を作成済み。
+- D1に `001` + `002` とSeed（app_users 2名）を適用済み。
+- Accessゲートは `302 → winter-lake-f4c9.cloudflareaccess.com`、偽装ヘッダでは本体非表示を実ブラウザで確認済み。
+- 実Accessログイン（OTP）後の画面操作は手動確認待ち。本番初期 `evm` は未作成。
+  実メールアドレスは**リポジトリに保存しない**。Cloudflare Accessと実行環境のSecretで設定する。
 
 ## 1. 実測したCloudflare環境
 
