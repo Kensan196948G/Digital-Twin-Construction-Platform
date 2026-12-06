@@ -9,7 +9,6 @@
   <img src="https://img.shields.io/badge/runtime-Node%2022%20%2F%20Workers-1f6feb?style=flat-square" alt="runtime">
   <img src="https://img.shields.io/badge/db-PostgreSQL%20%2F%20D1-245b9a?style=flat-square" alt="db">
   <img src="https://img.shields.io/badge/design-OpenDesign-1a7f4b?style=flat-square" alt="design">
-  <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/powered%20by-DeepSeek%20Harness-5b6b7a?style=flat-square" alt="powered by DeepSeek Harness"></a>
 </p>
 
 <p align="center">
@@ -280,3 +279,8 @@ pnpm dev:web
 - デモデータ: すべて架空。実在の工事・取引・個人情報ではありません。
 
 <p align="center"><sub>🏗️ 着地を、毎日読む。 — 5D EVM Personal MVP</sub></p>
+
+<p align="center">
+  <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white" alt="powered by dsh" width="121" height="20"></a>
+</p>
+
