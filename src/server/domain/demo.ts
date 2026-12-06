@@ -1,12 +1,15 @@
 // デモ用の架空データ（構想書 03章のシナリオを再現する）。
 // 実データではないことを UI と README に明記する。
 import type {
+  AppRole,
+  AppUserRow,
   BaselineMonthRow,
   BaselineVersionRow,
   BimElementRow,
   BudgetItemRow,
   CostRecordRow,
   Db,
+  DbStatement,
   ElementBudgetLinkRow,
   EvRuleRow,
   MetricSnapshotRow,
@@ -23,8 +26,20 @@ export const DEMO_PROJECT_CODE = 'DEMO-5D-001';
 const BAC = 1_000_000_000;
 const AS_OF = '2026-09-30';
 
+export interface DemoUser {
+  email: string;
+  role: AppRole;
+  displayName: string;
+}
+
+export const DEFAULT_DEMO_USERS: DemoUser[] = [
+  { email: 'admin@example.com', role: 'admin', displayName: '管理者（デモ）' },
+  { email: 'user@example.com', role: 'user', displayName: '利用者（デモ）' },
+];
+
 interface DemoRows {
   project: ProjectRow;
+  appUsers: AppUserRow[];
   baseline: BaselineVersionRow;
   baselineMonths: BaselineMonthRow[];
   budgetItems: BudgetItemRow[];
@@ -80,7 +95,7 @@ function buildWorkTypeElements(input: {
   return { elements, links };
 }
 
-export function buildDemoRows(): DemoRows {
+export function buildDemoRows(users: DemoUser[] = DEFAULT_DEMO_USERS): DemoRows {
   const project: ProjectRow = {
     id: DEMO_PROJECT_ID,
     code: DEMO_PROJECT_CODE,
@@ -368,8 +383,17 @@ export function buildDemoRows(): DemoRows {
     warn_days: 14,
   };
 
+  const appUsers: AppUserRow[] = users.map((user) => ({
+    email: user.email.trim().toLowerCase(),
+    role: user.role,
+    display_name: user.displayName,
+    is_active: 1,
+    created_at: timestamp('2026-04-01'),
+  }));
+
   return {
     project,
+    appUsers,
     baseline,
     baselineMonths,
     budgetItems,
@@ -430,22 +454,44 @@ async function resetDemo(db: Db): Promise<void> {
   ]);
 }
 
+function appUserStatements(users: DemoUser[]): DbStatement[] {
+  return users.map((user) => ({
+    sql: `INSERT INTO app_users (email, role, display_name, is_active, created_at)
+          VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT (email) DO UPDATE SET
+            role = excluded.role,
+            display_name = excluded.display_name,
+            is_active = excluded.is_active`,
+    params: [
+      user.email.trim().toLowerCase(),
+      user.role,
+      user.displayName,
+      1,
+      timestamp('2026-04-01'),
+    ],
+  }));
+}
+
 /**
- * デモデータを投入する。既に存在する場合は何もしない（再実行しても重複しない）。
+ * デモデータを投入する。既に存在する場合はプロジェクトを作らず、
+ * app_users（Accessで許可する2名）だけを upsert する。
  * reset=true の場合はデモプロジェクトの行だけを削除して再作成する（デモDB専用）。
  */
 export async function seedDemo(
   db: Db,
-  options: { reset?: boolean } = {},
+  options: { reset?: boolean; users?: DemoUser[] } = {},
 ): Promise<{ seeded: boolean; projectId: string; snapshots: number }> {
+  const selectedUsers = options.users ?? DEFAULT_DEMO_USERS;
+  const userStatements = appUserStatements(selectedUsers);
   if (await tableHasRows(db, DEMO_PROJECT_ID)) {
+    await db.batch(userStatements);
     if (!options.reset) {
       return { seeded: false, projectId: DEMO_PROJECT_ID, snapshots: 0 };
     }
     await resetDemo(db);
   }
 
-  const rows = buildDemoRows();
+  const rows = buildDemoRows(selectedUsers);
   const statements = [
     {
       sql: `INSERT INTO projects (id, code, name, bac, planned_months, start_date, as_of_date, status, created_at)
@@ -473,6 +519,7 @@ export async function seedDemo(
         rows.thresholds.warn_days,
       ],
     },
+    ...userStatements,
     {
       sql: `INSERT INTO baseline_versions (id, project_id, version_no, label, is_active, created_at, approved_by)
             VALUES (?, ?, ?, ?, ?, ?, ?)`,

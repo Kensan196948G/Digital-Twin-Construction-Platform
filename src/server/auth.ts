@@ -1,24 +1,48 @@
-// 単一利用者向けの最小認証。
-// - パスワードは SHA-256 ハッシュのみを環境変数に置く（平文は保存しない）
-// - セッションは HMAC-SHA256 署名付き Cookie（HttpOnly / SameSite=Lax）
+// 認証・認可。
+// - access: Cloudflare Access が付与する認証済みメールを app_users と照合（本番/Preview）
+// - password: 単一利用者向けの SHA-256 + HMAC Cookie（ローカル）
+// - ロールは app_users.role（admin / user）で制御し、管理操作は requireAdmin で保護する
 // - 設定が欠けている場合は fail closed（503）で起動する
 import type { MiddlewareHandler } from 'hono';
+import type { AppRole, AppUserRow, Db } from './store/types';
 
 export const SESSION_COOKIE = 'dtcp_session';
 const SESSION_TTL_SECONDS = 12 * 60 * 60;
+
+export type AuthMode = 'password' | 'access';
 
 export interface AppConfig {
   appEnv: string;
   passwordSha256: string;
   sessionSecret: string;
   demoMode: boolean;
+  authMode: AuthMode;
+  adminEmail: string;
+  userEmail: string;
 }
+
+export interface SessionUser {
+  email: string;
+  role: AppRole;
+}
+
+export const ACCESS_EMAIL_HEADER = 'cf-access-authenticated-user-email';
 
 export function normalizeHash(value: string | undefined): string {
   return (value ?? '').trim().toLowerCase();
 }
 
 export function validateConfig(config: AppConfig): string | null {
+  if (config.authMode === 'access') {
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailPattern.test(config.adminEmail) || !emailPattern.test(config.userEmail)) {
+      return 'ADMIN_EMAIL / USER_EMAIL が未設定または不正です（Access認証に必要）';
+    }
+    if (config.adminEmail.toLowerCase() === config.userEmail.toLowerCase()) {
+      return 'ADMIN_EMAIL と USER_EMAIL は別のアドレスにしてください';
+    }
+    return null;
+  }
   if (!/^[0-9a-f]{64}$/.test(normalizeHash(config.passwordSha256))) {
     return 'APP_PASSWORD_SHA256 が未設定または不正です（64桁の16進）';
   }
@@ -142,7 +166,11 @@ export function createRateLimiter(limit = 5, windowMs = 5 * 60 * 1000): RateLimi
  * /api/* の認証ミドルウェア。
  * 同一オリジン以外からの書き込み（Origin 不一致）も拒否する。
  */
-export function requireAuth(config: AppConfig, rateLimiter: RateLimiter): MiddlewareHandler {
+export function requireAuth(
+  db: Db,
+  config: AppConfig,
+  rateLimiter: RateLimiter,
+): MiddlewareHandler<{ Variables: { user: SessionUser } }> {
   return async (c, next) => {
     if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
       const origin = c.req.header('origin');
@@ -161,12 +189,61 @@ export function requireAuth(config: AppConfig, rateLimiter: RateLimiter): Middle
         }
       }
     }
+
+    if (config.authMode === 'access') {
+      const email = c.req.header(ACCESS_EMAIL_HEADER)?.trim().toLowerCase();
+      if (!email) {
+        return c.json(
+          {
+            error: {
+              code: 'access_required',
+              message: 'Cloudflare Accessの認証が必要です',
+            },
+          },
+          401,
+        );
+      }
+      const rows = await db.all<AppUserRow>(
+        'SELECT * FROM app_users WHERE email = ? AND is_active = 1 LIMIT 1',
+        [email],
+      );
+      const user = rows[0];
+      if (!user) {
+        return c.json(
+          {
+            error: {
+              code: 'not_provisioned',
+              message: 'このアカウントはアプリに登録されていません',
+            },
+          },
+          403,
+        );
+      }
+      c.set('user', { email: user.email, role: user.role });
+      await next();
+      return;
+    }
+
     const token = parseCookie(c.req.header('cookie'), SESSION_COOKIE);
     if (!(await verifySessionToken(config.sessionSecret, token))) {
       return c.json({ error: { code: 'unauthorized', message: 'ログインが必要です' } }, 401);
     }
     const key = clientKey(c.req.header('cf-connecting-ip'), c.req.header('x-forwarded-for'));
     rateLimiter.reset(key);
+    c.set('user', { email: config.adminEmail.trim().toLowerCase(), role: 'admin' });
+    await next();
+  };
+}
+
+export function requireAdmin(): MiddlewareHandler<{ Variables: { user: SessionUser } }> {
+  return async (c, next) => {
+    const user = c.get('user');
+    if (!user || user.role !== 'admin') {
+      return c.json(
+        { error: { code: 'forbidden', message: 'この操作は管理者のみ実行できます' } },
+        403,
+      );
+    }
     await next();
   };
 }

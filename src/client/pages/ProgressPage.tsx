@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { DashboardDto, ElementListDto, ProgressEventDto } from '../../shared/types';
+import type { DashboardDto, ElementListDto, MeDto, ProgressEventDto } from '../../shared/types';
 import { api } from '../api';
 import { messageOf, useApiData, useToast } from '../hooks';
 import type { ProjectLite } from '../components/AppShell';
@@ -20,7 +20,7 @@ const STATUS_LABEL: Record<ProgressEventDto['status'], string> = {
   rejected: '却下',
 };
 
-export function ProgressPage({ project }: { project: ProjectLite }) {
+export function ProgressPage({ project, me }: { project: ProjectLite; me: MeDto }) {
   const { data, loading, error, refresh } = useApiData<ProgressData>(async () => {
     const [dashboard, elements, events] = await Promise.all([
       api.dashboard(project.id),
@@ -336,7 +336,12 @@ export function ProgressPage({ project }: { project: ProjectLite }) {
             <h2>承認待ち</h2>
             <span className="hint">{data.dashboard.pending.count}件</span>
           </div>
-          <PendingList items={data.dashboard.pending.items} busyId={busyId} onDecide={decide} />
+          <PendingList
+            items={data.dashboard.pending.items}
+            busyId={busyId}
+            onDecide={decide}
+            canApprove={me.role === 'admin'}
+          />
           <div className="note">
             承認・却下は監査ログに記録されます。承認すると当日のスナップショットを再計算します。
           </div>

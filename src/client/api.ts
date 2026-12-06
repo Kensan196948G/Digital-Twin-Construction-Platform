@@ -74,6 +74,10 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
 export const api = {
   me: () => request<MeDto>('/api/me', { skipAuthHandler: true }),
+  authMode: () =>
+    request<{ mode: 'password' | 'access'; appEnv: string }>('/api/auth/mode', {
+      skipAuthHandler: true,
+    }),
   login: (password: string) =>
     request<LoginResponse>('/api/auth/login', {
       method: 'POST',

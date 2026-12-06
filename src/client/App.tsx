@@ -3,21 +3,43 @@ import { Route, Routes } from 'react-router-dom';
 import type { MeDto } from '../shared/types';
 import { api, onUnauthorized } from './api';
 import { AppShell, type ProjectLite } from './components/AppShell';
-import { BootScreen, LoginPage } from './pages/LoginPage';
+import { AccessGatePage, BootScreen, LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ProgressPage } from './pages/ProgressPage';
 import { ActionsPage } from './pages/ActionsPage';
 import { ElementsPage } from './pages/ElementsPage';
 import { AuditPage } from './pages/AuditPage';
-import { EmptyState, ErrorPanel, PageHeader, SkeletonPanel } from './components/States';
+import {
+  EmptyState,
+  ErrorPanel,
+  ForbiddenPage,
+  PageHeader,
+  SkeletonPanel,
+} from './components/States';
 
 export default function App() {
   const [me, setMe] = useState<MeDto | null | undefined>(undefined);
+  const [authMode, setAuthMode] = useState<'password' | 'access' | null>(null);
   const [projects, setProjects] = useState<ProjectLite[] | null>(null);
   const [projectError, setProjectError] = useState<string | null>(null);
   const [projectsReload, setProjectsReload] = useState(0);
 
   useEffect(() => onUnauthorized(() => setMe(null)), []);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .authMode()
+      .then((response) => {
+        if (!cancelled) setAuthMode(response.mode);
+      })
+      .catch(() => {
+        if (!cancelled) setAuthMode('password');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -63,8 +85,9 @@ export default function App() {
     }
   }
 
-  if (me === undefined) return <BootScreen />;
+  if (me === undefined || authMode === null) return <BootScreen />;
   if (me === null) {
+    if (authMode === 'access') return <AccessGatePage />;
     return (
       <LoginPage
         onLoggedIn={() => {
@@ -106,12 +129,18 @@ export default function App() {
         </div>
       ) : (
         <Routes>
-          <Route path="/" element={<DashboardPage project={project} />} />
-          <Route path="/progress" element={<ProgressPage project={project} />} />
-          <Route path="/actions" element={<ActionsPage project={project} />} />
+          <Route path="/" element={<DashboardPage project={project} me={me} />} />
+          <Route path="/progress" element={<ProgressPage project={project} me={me} />} />
+          <Route
+            path="/actions"
+            element={me.role === 'admin' ? <ActionsPage project={project} /> : <ForbiddenPage />}
+          />
           <Route path="/elements" element={<ElementsPage project={project} />} />
-          <Route path="/audit" element={<AuditPage project={project} />} />
-          <Route path="*" element={<DashboardPage project={project} />} />
+          <Route
+            path="/audit"
+            element={me.role === 'admin' ? <AuditPage project={project} /> : <ForbiddenPage />}
+          />
+          <Route path="*" element={<DashboardPage project={project} me={me} />} />
         </Routes>
       )}
     </AppShell>

@@ -102,6 +102,21 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }) {
   );
 }
 
+export function AccessGatePage() {
+  return (
+    <div className="boot-screen" role="alert">
+      <div className="brand-mark">5D</div>
+      <h1 style={{ fontSize: 20, margin: 0, color: 'var(--fg)' }}>
+        Cloudflare Accessの認証が必要です
+      </h1>
+      <p style={{ maxWidth: 440, textAlign: 'center', margin: 0 }}>
+        このアプリは許可された2名だけが利用できます。Accessの認証が完了していないか、
+        アカウントがアプリに登録されていません。管理者に連絡してください。
+      </p>
+    </div>
+  );
+}
+
 export function BootScreen() {
   return (
     <div className="boot-screen" role="status" aria-live="polite">

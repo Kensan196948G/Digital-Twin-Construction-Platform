@@ -32,12 +32,14 @@ import {
   createRateLimiter,
   createSessionToken,
   normalizeHash,
+  requireAdmin,
   requireAuth,
   sessionCookie,
   sha256Hex,
   constantTimeEqual,
   validateConfig,
   type AppConfig,
+  type SessionUser,
 } from './auth';
 import type { ElementListDto, ProgressEventDto } from '../shared/types';
 import type { ProjectRow } from './store/types';
@@ -118,10 +120,10 @@ async function findProjectOr404(db: Db, key: string): Promise<ProjectRow> {
   return project;
 }
 
-export function createApp(deps: AppDeps): Hono {
+export function createApp(deps: AppDeps): Hono<{ Variables: { user: SessionUser } }> {
   const { db, config } = deps;
   const clock = deps.now ?? (() => new Date());
-  const app = new Hono();
+  const app = new Hono<{ Variables: { user: SessionUser } }>();
   const rateLimiter = createRateLimiter();
   const configError = validateConfig(config);
 
@@ -149,7 +151,22 @@ export function createApp(deps: AppDeps): Hono {
     }
   });
 
+  app.get('/api/auth/mode', (c) => {
+    return c.json({ mode: config.authMode, appEnv: config.appEnv });
+  });
+
   app.post('/api/auth/login', async (c) => {
+    if (config.authMode === 'access') {
+      return c.json(
+        {
+          error: {
+            code: 'access_mode',
+            message: 'Cloudflare Accessで認証してください（パスワードログインは無効です）',
+          },
+        },
+        404,
+      );
+    }
     if (configError) return c.json({ error: { code: 'config_error', message: configError } }, 503);
     const key = clientKey(c.req.header('cf-connecting-ip'), c.req.header('x-forwarded-for'));
     if (!rateLimiter.check(key)) {
@@ -187,16 +204,23 @@ export function createApp(deps: AppDeps): Hono {
   });
 
   app.post('/api/auth/logout', (c) => {
+    if (config.authMode === 'access') {
+      return c.json({ ok: true, logoutUrl: '/cdn-cgi/access/logout' });
+    }
     c.header('Set-Cookie', clearSessionCookie());
     return c.json({ ok: true });
   });
 
-  app.use('/api/*', requireAuth(config, rateLimiter));
+  app.use('/api/*', requireAuth(db, config, rateLimiter));
 
   app.get('/api/me', (c) => {
+    const user = c.get('user');
     return c.json({
       authenticated: true,
-      user: 'owner',
+      user: user.email,
+      email: user.email,
+      role: user.role,
+      authMode: config.authMode,
       appEnv: config.appEnv,
       demoMode: config.demoMode,
     });
@@ -313,15 +337,15 @@ export function createApp(deps: AppDeps): Hono {
     return c.json({ event: { id: event.id, status: event.status } }, 201);
   });
 
-  app.post('/api/progress-events/:eventId/approve', async (c) => {
+  app.post('/api/progress-events/:eventId/approve', requireAdmin(), async (c) => {
     return decideEvent(c, db, clock, 'approved');
   });
 
-  app.post('/api/progress-events/:eventId/reject', async (c) => {
+  app.post('/api/progress-events/:eventId/reject', requireAdmin(), async (c) => {
     return decideEvent(c, db, clock, 'rejected');
   });
 
-  app.post('/api/projects/:id/costs', async (c) => {
+  app.post('/api/projects/:id/costs', requireAdmin(), async (c) => {
     const project = await findProjectOr404(db, c.req.param('id') ?? '');
     const parsed = costSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return jsonError('validation_error', '原価の入力内容を確認してください');
@@ -357,7 +381,7 @@ export function createApp(deps: AppDeps): Hono {
     );
   });
 
-  app.post('/api/projects/:id/actions', async (c) => {
+  app.post('/api/projects/:id/actions', requireAdmin(), async (c) => {
     const project = await findProjectOr404(db, c.req.param('id') ?? '');
     const parsed = actionSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return jsonError('validation_error', '対策の入力内容を確認してください');
@@ -417,7 +441,7 @@ export function createApp(deps: AppDeps): Hono {
     );
   });
 
-  app.post('/api/projects/:id/baselines', async (c) => {
+  app.post('/api/projects/:id/baselines', requireAdmin(), async (c) => {
     const project = await findProjectOr404(db, c.req.param('id') ?? '');
     const parsed = baselineSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success)
@@ -468,7 +492,7 @@ export function createApp(deps: AppDeps): Hono {
     );
   });
 
-  app.post('/api/projects/:id/recalculate', async (c) => {
+  app.post('/api/projects/:id/recalculate', requireAdmin(), async (c) => {
     const project = await findProjectOr404(db, c.req.param('id') ?? '');
     await recalculate(db, project, project.as_of_date, clock);
     const context = await loadEvaluationContext(db, project, project.as_of_date);
@@ -483,7 +507,7 @@ export function createApp(deps: AppDeps): Hono {
     );
   });
 
-  app.get('/api/projects/:id/snapshots', async (c) => {
+  app.get('/api/projects/:id/snapshots', requireAdmin(), async (c) => {
     const project = await findProjectOr404(db, c.req.param('id') ?? '');
     const [snapshots, baselines] = await Promise.all([
       getSnapshots(db, project.id),
@@ -500,7 +524,7 @@ export function createApp(deps: AppDeps): Hono {
     });
   });
 
-  app.get('/api/projects/:id/audit', async (c) => {
+  app.get('/api/projects/:id/audit', requireAdmin(), async (c) => {
     const project = await findProjectOr404(db, c.req.param('id') ?? '');
     const rows = await getAudit(db, project.id, 50);
     return c.json({
@@ -516,7 +540,7 @@ export function createApp(deps: AppDeps): Hono {
     });
   });
 
-  app.post('/api/admin/seed', async (c) => {
+  app.post('/api/admin/seed', requireAdmin(), async (c) => {
     if (!config.demoMode) {
       return jsonError('forbidden', 'デモモードでは利用できません', 403);
     }
@@ -525,7 +549,13 @@ export function createApp(deps: AppDeps): Hono {
     if (parsed.data.reset && parsed.data.confirm !== 'RESET_DEMO') {
       return jsonError('confirmation_required', 'reset には confirm="RESET_DEMO" が必要です');
     }
-    const result = await seedDemo(db, { reset: parsed.data.reset });
+    const result = await seedDemo(db, {
+      reset: parsed.data.reset,
+      users: [
+        { email: config.adminEmail, role: 'admin', displayName: '管理者' },
+        { email: config.userEmail, role: 'user', displayName: '利用者' },
+      ],
+    });
     await insertAudit(db, {
       projectId: result.projectId,
       entity: 'project',
@@ -537,7 +567,7 @@ export function createApp(deps: AppDeps): Hono {
     return c.json(result);
   });
 
-  app.get('/api/projects/:id/baseline-months', async (c) => {
+  app.get('/api/projects/:id/baseline-months', requireAdmin(), async (c) => {
     const project = await findProjectOr404(db, c.req.param('id') ?? '');
     const context = await loadEvaluationContext(db, project, project.as_of_date);
     return c.json({
@@ -628,11 +658,15 @@ async function recalculate(
 }
 
 export function appConfigFromEnv(env: Record<string, string | undefined>): AppConfig {
+  const authMode = env.AUTH_MODE === 'access' ? 'access' : 'password';
   return {
     appEnv: env.APP_ENV ?? 'local',
     passwordSha256: env.APP_PASSWORD_SHA256 ?? '',
     sessionSecret: env.SESSION_SECRET ?? '',
     demoMode: env.DEMO_MODE === '1',
+    authMode,
+    adminEmail: env.ADMIN_EMAIL ?? (authMode === 'access' ? '' : 'admin@example.com'),
+    userEmail: env.USER_EMAIL ?? (authMode === 'access' ? '' : 'user@example.com'),
   };
 }
 

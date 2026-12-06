@@ -8,18 +8,14 @@
 - `wrangler.jsonc` / `wrangler.toml` の作成
 - `wrangler deploy` 等の配備コマンド
 
-そのため **Cloudflare Preview への配備と Preview 上の実動作確認は未実施**です。ローカルでは `pnpm ci:local` で全品質ゲートを実行済みです。許可後に再開するための設定例を [`docs/wrangler.example.jsonc`](wrangler.example.jsonc) に置いています（リポジトリ直下の `wrangler.jsonc` としては作成できませんでした）。
+そのため **Cloudflare Preview への配備と Preview 上の実動作確認は未実施**です。ローカルでは `pnpm ci:local` で全品質ゲートを実行済みです。
 
-**進捗（2026-12-06）**: D1 `dtcp-5d-evm-preview` を作成し、`001_initial` を適用済み（APAC / 15テーブル / `schema_migrations=001_initial` / `projects=0`）。Seedはデプロイ後の `/api/admin/seed` で投入する。残るブロックは `wrangler.jsonc` の作成・CIワークフローの作成・`wrangler deploy` の3つ。
+**進捗（2026-12-06）**:
 
-カスタムドメイン（`mirai-dx-platform.com`）とCloudflare Access（2名限定）の候補・ロール設計は [`cloudflare-domain-access.md`](cloudflare-domain-access.md) に提案として分離している。認可モデル変更のため、実装は別Approval PRとする。
-
-再開条件:
-
-1. ハーネス設定で DEPLOY を許可する（または配備担当が別環境で実行する）。
-2. `docs/wrangler.example.jsonc` を `wrangler.jsonc` として配置し、D1 の `database_id` を実値にする。
-3. `docs/ci.example.yml` を `.github/workflows/ci.yml` として配置し、`verify` を Required Check にする。
-4. 下記 §2 の手順で D1 作成 → Migration → deploy → Secrets → Seed → スモーク。
+- D1 `dtcp-5d-evm-preview` を作成し、`001_initial` と `002_app_users` を適用済み（APAC / 16テーブル / `projects=0` / `app_users` 空）。
+- カスタムドメインは `evm-stg.mirai-dx-platform.com`（Staging）、`evm.mirai-dx-platform.com`（本番初期）を採用。
+- Access 2名限定と admin/user ロールは実装・ローカル検証済み。Cloudflare Accessアプリの作成とWorker配備は未実施。
+- 残るブロックは **`wrangler.jsonc` の作成・CIワークフローの作成・`wrangler deploy`** の3つ。
 
 ### 0.1 許可解除の条件（環境管理者向け）
 
@@ -29,103 +25,100 @@
 - この設定は全セッション・全プロジェクトに影響する。変更後はDSH Webの再起動が必要。
 - 本セッションでは安全ゲートの自己変更を行っていない。
 
-### 0.2 Previewスモーク（配備後に実行）
+### 0.2 Accessモードのスモーク
 
-`scripts/preview-smoke.mjs` が、Health / 認証 / ダッシュボード / 静的UI / CSP / 監査を確認する。`--mutate` で完了確定→承認→再読込の書き込みも確認する。パスワードは出力に含めない。
+PreviewはCloudflare Access（One-time PIN）で保護するため、`scripts/preview-smoke.mjs` のパスワードログインは使えない。Previewでは次のいずれかで確認する。
 
-```bash
-BASE_URL='https://<worker>.<account>.workers.dev' \
-SMOKE_PASSWORD='<demo-password>' EXPECT_CSP=1 \
-node scripts/preview-smoke.mjs --mutate --out docs/evidence/preview/smoke.json
-```
+1. **手動ブラウザE2E（推奨）**: Accessで2名がログイン → ダッシュボード → 完了確定 → 承認（管理者）→ 再読込 → 利用者403。
+2. 自動化する場合はAccessサービスターンと、アプリ側のサービスID→ロール対応を別途設計する（本MVPでは未実装）。
 
-期待結果: 12 checks PASS。`docs/evidence/preview/smoke.json` にURL・時刻・指標・HTTPステータスだけを保存する。
+`scripts/preview-smoke.mjs` はローカル（`AUTH_MODE=password`）のAPIスモークとして使う。ローカルdry-runは12/12 PASS済み。
 
 ## 1. 環境
 
-| 環境       | 用途       | 基盤                        | DB                          | 公開範囲                    |
-| ---------- | ---------- | --------------------------- | --------------------------- | --------------------------- |
-| local      | 開発・検証 | Node 22 + Hono              | PostgreSQL 16（`dtcp_mvp`） | 127.0.0.1 のみ              |
-| preview    | 操作確認   | Cloudflare Workers + Assets | D1（`dtcp-5d-evm-preview`） | workers.dev（ログイン必須） |
-| production | **対象外** | —                           | —                           | —                           |
+| 環境               | 用途               | 基盤                        | DB                          | 公開範囲                                      |
+| ------------------ | ------------------ | --------------------------- | --------------------------- | --------------------------------------------- |
+| local              | 開発・検証         | Node 22 + Hono              | PostgreSQL 16（`dtcp_mvp`） | 127.0.0.1 のみ                                |
+| staging            | MVP/Staging        | Cloudflare Workers + Assets | D1（`dtcp-5d-evm-preview`） | `evm-stg.mirai-dx-platform.com`（Access 2名） |
+| production initial | 本番初期（未作成） | Cloudflare Workers + Assets | 別D1を想定                  | `evm.mirai-dx-platform.com`（Access 2名）     |
 
-本番正式環境・本番DNS・custom domain・本番DBは変更しない。
+本番正式環境・本番DNSの大規模変更・課金プラン変更は行わない。カスタムドメインは本MVPの承認範囲（`docs/cloudflare-domain-access.md`）。
 
-## 2. Preview配備手順
+## 2. Staging配備手順（DEPLOY許可後）
 
-前提: `wrangler` が `Kensan1969@gmail.com's Account` にログイン済み（`wrangler whoami`）。
+前提: `wrangler` が対象アカウントにログイン済み。`docs/wrangler.example.jsonc` を `wrangler.jsonc` として配置する（`routes` / `workers_dev:false` / `AUTH_MODE=access` を含む）。
 
 ```bash
-# 1) D1 を作成（初回のみ）。表示された database_id を wrangler.jsonc に反映
-wrangler d1 create dtcp-5d-evm-preview
+# 1) D1 は作成済み。未適用のMigrationだけ確認
+wrangler d1 execute dtcp-5d-evm-preview --remote --file=db/migrations/002_app_users.sql
 
-# 2) スキーマ適用
-wrangler d1 execute dtcp-5d-evm-preview --remote --file=db/migrations/001_initial.sql
-wrangler d1 execute dtcp-5d-evm-preview --remote \
-  --command "INSERT INTO schema_migrations (version, applied_at, note) VALUES ('001_initial','2026-12-06T00:00:00.000Z','initial') ON CONFLICT DO NOTHING"
-
-# 3) ビルドと配備
+# 2) ビルドと配備
 pnpm build
 wrangler deploy
 
-# 4) Secrets（値はstdinで渡し、引数・ログに残さない）
-printf '%s' "$APP_PASSWORD_SHA256" | wrangler secret put APP_PASSWORD_SHA256
-printf '%s' "$SESSION_SECRET" | wrangler secret put SESSION_SECRET
+# 3) Secrets（値はstdinで渡し、引数・ログに残さない）
+printf '%s' "$ADMIN_EMAIL" | wrangler secret put ADMIN_EMAIL
+printf '%s' "$USER_EMAIL" | wrangler secret put USER_EMAIL
+# ローカル用のパスワードはPreviewでは不要（AUTH_MODE=access）
 
-# 5) 動作確認（Cookieを保持してログイン → Seed → ダッシュボード）
-BASE='https://<worker>.<account>.workers.dev'
-curl -s -c /tmp/dtcp.preview.cookie -H 'content-type: application/json' \
-  -d '{"password":"<preview-password>"}' "$BASE/api/auth/login"
-curl -s -b /tmp/dtcp.preview.cookie -H 'content-type: application/json' \
-  -d '{}' "$BASE/api/admin/seed"
-curl -s -b /tmp/dtcp.preview.cookie "$BASE/api/projects/proj-demo-5d/dashboard" | head
+# 4) Accessグループ 5D EVM Users とアプリ2件を作成
+#    - 5D EVM (MVP/Staging): evm-stg.mirai-dx-platform.com
+#    - 5D EVM (Production Initial): evm.mirai-dx-platform.com
+#    - policy: include = ADMIN_EMAIL, USER_EMAIL
+#    - IdP: One-time PIN / session 24h / auto_redirect
+#    - workers_dev は無効のまま
+
+# 5) Accessで管理者ログイン → Seed
+curl -s -c /tmp/dtcp.access.cookie "https://evm-stg.mirai-dx-platform.com/api/me"
+curl -s -b /tmp/dtcp.access.cookie -H 'content-type: application/json' \
+  -d '{}' "https://evm-stg.mirai-dx-platform.com/api/admin/seed"
 ```
 
-- `APP_ENV=preview`（`wrangler.jsonc` の vars）で Cookie に `Secure` が付く。
-- `DEMO_MODE=1` のときだけ `/api/admin/seed` が使える。Seedは冪等。
-- ログインパスワードはリポジトリ・PR・ログに書かない。Preview用は別途共有する。
+AccessのCookieはブラウザのAccessセッションから取得するか、手動でSeedを実行する。`/api/admin/seed` は管理者ロールのみ。
 
-## 3. wrangler.jsonc の要点
+## 3. wrangler 設定の要点
 
-- `main`: `dist/worker.js`（esbuildでバンドル）
-- `assets.directory`: `dist/client`、`binding`: `ASSETS`、`not_found_handling`: `single-page-application`
-- `assets.run_worker_first`: `["/api/*"]`（APIだけWorker、静的はAssets）
-- `d1_databases`: `binding: DB`
-- `vars`: `APP_ENV=preview`, `DEMO_MODE=1`
-- `observability.enabled`: true（Workers Logs）
+- `main`: `dist/worker.js`（esbuild）
+- `assets.directory`: `dist/client`、`binding: ASSETS`、`not_found_handling: single-page-application`
+- `assets.run_worker_first`: `["/api/*"]`
+- `d1_databases`: `binding: DB`、`database_name: dtcp-5d-evm-preview`、`database_id: 4eeefc37-…`
+- `workers_dev: false`
+- `routes`: `evm-stg.mirai-dx-platform.com`（`custom_domain: true`）
+- `vars`: `APP_ENV=preview`、`DEMO_MODE=1`、`AUTH_MODE=access`
+- Secrets: `ADMIN_EMAIL`、`USER_EMAIL`（実値はリポジトリに置かない）
+- `observability.enabled: true`
 
-## 4. 検証項目（Preview）
+## 4. 検証項目（Preview / Access）
 
-1. `GET /api/health` が200、`configReady: true`
-2. ログイン成功、未認証APIが401、CookieがHttpOnly/Secure
-3. ダッシュボードがSeedの指標（CPI 0.906 / SPI 0.799 / 要対策）を表示
-4. 完了確定を起票 → 承認 → EVが増える → **再読込後も保持**
-5. 原価追加 → ACが増える
-6. 再ベースラインv2 → ベースライン表記がv2、PVが変わる
-7. 入力エラー（数量0・日付不正）が日本語で表示
-8. 通信エラー時にエラーバナーと再試行が出る（DevToolsのOffline等）
-9. Runtimeログに秘密情報が出ていない
-10. 配備ID・URL・対象commit SHA・確認日時を記録
+1. `https://evm-stg…` がAccessのログインへリダイレクトする
+2. `<ADMIN_EMAIL>` でログイン → `/api/me` が `role=admin`
+3. `<USER_EMAIL>` でログイン → `/api/me` が `role=user`
+4. 利用者: ダッシュボード閲覧・完了確定の起票ができる。承認/原価/監査/再ベースラインは403、UIにも管理ナビが出ない
+5. 管理者: 承認/原価/監査/再ベースラインができる
+6. 完了確定 → 承認 → EV更新 → **再読込後も保持**
+7. `workers.dev` が無効で、Accessを迂回できない
+8. `/api/health` が200、D1のRead/Write、Runtimeログに秘密情報なし
+9. 配備ID・URL・commit SHA・確認日時を記録
 
 ## 5. ロールバック
 
-```bash
-wrangler deployments list
-wrangler rollback <deployment-id>
-```
-
-- D1のスキーマは追加型のみ。データを戻す必要がある場合は `wrangler d1 export` の退避から新しいDBへ復元する。
-- アプリのロールバックは直前のcommitを再配備する（`wrangler deploy` は作業ツリーの `dist` を配備するため、対象commitをcheckoutしてからビルドする）。
+- Worker: `wrangler deployments list` → `wrangler rollback <id>`。
+- カスタムドメイン: routeを外す。Accessアプリを削除。DNSレコードを削除。
+- D1: `app_users` は追加テーブルのため、旧版アプリに戻しても既存データに影響しない。
+- アプリのロールバックは直前のcommitを再ビルドして配備する。
 
 ## 6. 費用・制約
 
-- Workers Free / D1 Free の範囲を想定。新規有料リソース・課金プラン変更は行わない。
-- D1は1クエリ・バッチに上限がある。Seedは50件ずつ。
-- Workersはリクエストごとにアプリを組み立てる（軽量）。ログイン試行制限はインスタンス内メモリ。
-- PreviewのDBはD1。本番想定のNeon PostgreSQLへの移行はBacklog（ADR-0001）。
+- Workers Free / D1 Free / Access Free（50ユーザーまで）の範囲を想定。新規有料リソース・課金変更は行わない。
+- D1は1クエリ・バッチに上限。Seedは50件ずつ。
+- Accessモードではアプリのパスワードログインは無効。ローカルのみパスワード。
+- ログイン試行制限はパスワードモードのプロセス内メモリ。AccessモードはCloudflare側の認証。
+- 自動PreviewスモークはAccessサービスターン設計が必要（Backlog）。
 
 ## 7. 既知の制約
 
-- 本番自動配備のCI/CDは未設定（MVPはPreviewのみ）。
+- 本番自動配備のCI/CDは未設定（MVPはStagingのみ）。
 - 監視はWorkers Logsと `/api/health` のみ。アラート・SLOは未設定。
 - バックアップの自動化は未実装（手動export）。
+- Access JWTのアプリ側検証はBacklog。`workers_dev:false` とAccessで経路を限定している。
+- 本番初期環境 `evm` は未作成（Staging確認後）。
