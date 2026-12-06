@@ -259,16 +259,17 @@ pnpm dev:web
 
 ## 📚 ドキュメント
 
-|     | ドキュメント                                  | 内容                                              |
-| --- | --------------------------------------------- | ------------------------------------------------- |
-| 🎯  | [要件・MVP範囲](docs/requirements.md)         | 目的、利用者、主要3フロー、対象外、受入条件       |
-| 🏗️  | [アーキテクチャ](docs/architecture.md)        | 全体像、計算パイプライン、ADR、セキュリティ       |
-| 🗄️  | [データベース](docs/database.md)              | 14テーブル、Migration、Seed、バックアップ/復旧    |
-| 🌐  | [API](docs/api.md)                            | 認証、エラー形式、エンドポイント、計算式          |
-| 🧪  | [テスト](docs/test.md)                        | 実行コマンド、結果、カバレッジの境界              |
-| 🚀  | [配備・運用](docs/deployment.md)              | ローカル/Preview、Secrets、スモーク、ロールバック |
-| 🎨  | [UI設計（OpenDesign）](docs/design/README.md) | 画面構成、デザイン判断、実装との対応              |
-| 🗺️  | [Backlog](docs/backlog.md)                    | P1〜P3の改善項目                                  |
+|     | ドキュメント                                            | 内容                                              |
+| --- | ------------------------------------------------------- | ------------------------------------------------- |
+| 🎯  | [要件・MVP範囲](docs/requirements.md)                   | 目的、利用者、主要3フロー、対象外、受入条件       |
+| 🏗️  | [アーキテクチャ](docs/architecture.md)                  | 全体像、計算パイプライン、ADR、セキュリティ       |
+| 🗄️  | [データベース](docs/database.md)                        | 14テーブル、Migration、Seed、バックアップ/復旧    |
+| 🌐  | [API](docs/api.md)                                      | 認証、エラー形式、エンドポイント、計算式          |
+| 🧪  | [テスト](docs/test.md)                                  | 実行コマンド、結果、カバレッジの境界              |
+| 🚀  | [配備・運用](docs/deployment.md)                        | ローカル/Preview、Secrets、スモーク、ロールバック |
+| 🌐  | [ドメイン/Access設計](docs/cloudflare-domain-access.md) | サブドメイン候補、Access2名、ロール設計（提案）   |
+| 🎨  | [UI設計（OpenDesign）](docs/design/README.md)           | 画面構成、デザイン判断、実装との対応              |
+| 🗺️  | [Backlog](docs/backlog.md)                              | P1〜P3の改善項目                                  |
 
 ---
 

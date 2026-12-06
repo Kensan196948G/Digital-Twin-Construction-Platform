@@ -12,6 +12,8 @@
 
 **進捗（2026-12-06）**: D1 `dtcp-5d-evm-preview` を作成し、`001_initial` を適用済み（APAC / 15テーブル / `schema_migrations=001_initial` / `projects=0`）。Seedはデプロイ後の `/api/admin/seed` で投入する。残るブロックは `wrangler.jsonc` の作成・CIワークフローの作成・`wrangler deploy` の3つ。
 
+カスタムドメイン（`mirai-dx-platform.com`）とCloudflare Access（2名限定）の候補・ロール設計は [`cloudflare-domain-access.md`](cloudflare-domain-access.md) に提案として分離している。認可モデル変更のため、実装は別Approval PRとする。
+
 再開条件:
 
 1. ハーネス設定で DEPLOY を許可する（または配備担当が別環境で実行する）。
