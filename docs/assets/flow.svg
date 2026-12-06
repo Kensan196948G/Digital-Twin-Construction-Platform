@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 270" width="1200" height="270" role="img" aria-label="主要フロー: 完了確定、承認、EV再計算、判定と対策">
+  <style>
+    .flow-dash { animation: dash 1.1s linear infinite; }
+    .node-1 { animation: glow 4s ease-in-out infinite; }
+    .node-2 { animation: glow 4s ease-in-out .5s infinite; }
+    .node-3 { animation: glow 4s ease-in-out 1s infinite; }
+    .node-4 { animation: glow 4s ease-in-out 1.5s infinite; }
+    .dot-1 { animation: fade 2.4s ease-in-out infinite; }
+    .dot-2 { animation: fade 2.4s ease-in-out .6s infinite; }
+    .dot-3 { animation: fade 2.4s ease-in-out 1.2s infinite; }
+    @keyframes dash { to { stroke-dashoffset: -14; } }
+    @keyframes glow { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+    @keyframes fade { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+  </style>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 z" fill="#b8c2cc"/>
+    </marker>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="1199" height="269" rx="16" fill="#ffffff" stroke="#e2e6eb"/>
+  <text x="34" y="40" fill="#1c2430" font-family="'Hiragino Sans','Yu Gothic UI',sans-serif" font-size="15" font-weight="700">主要フロー — 完了確定から対策まで、ひとつのループ</text>
+  <text x="34" y="61" fill="#68727f" font-family="'Hiragino Sans','Yu Gothic UI',sans-serif" font-size="11">承認された時点でEVを計上し、指標・判定・スナップショットを更新します。</text>
+
+  <!-- connectors -->
+  <g stroke="#b8c2cc" stroke-width="1.4" stroke-dasharray="5 5" marker-end="url(#arrow)">
+    <line x1="274" y1="138" x2="316" y2="138" class="flow-dash"/>
+    <line x1="566" y1="138" x2="608" y2="138" class="flow-dash"/>
+    <line x1="858" y1="138" x2="900" y2="138" class="flow-dash"/>
+  </g>
+
+  <!-- step 1 -->
+  <g>
+    <rect x="30" y="82" width="244" height="112" rx="12" fill="#f7f9fb" stroke="#dbe3ea"/>
+    <rect x="30" y="82" width="244" height="112" rx="12" fill="none" stroke="#2f6fb0" stroke-width="1.4" class="node-1"/>
+    <circle cx="58" cy="110" r="14" fill="#e8f0fa"/>
+    <path d="M51 110 l5 5 l9 -10" fill="none" stroke="#245b9a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="80" y="106" fill="#245b9a" font-family="ui-monospace, Menlo, monospace" font-size="10">STEP 01 / 現場技術者</text>
+    <text x="80" y="126" fill="#1c2430" font-family="'Hiragino Sans','Yu Gothic UI',sans-serif" font-size="15" font-weight="700">完了確定を起票</text>
+    <text x="48" y="152" fill="#68727f" font-family="'Hiragino Sans','Yu Gothic UI',sans-serif" font-size="11">部材・数量・完了日・証跡を入力</text>
+    <text x="48" y="170" fill="#68727f" font-family="'Hiragino Sans','Yu Gothic UI',sans-serif" font-size="11">BIM部材IDと予算の紐づけを利用</text>
+  </g>
+
+  <!-- step 2 -->
+  <g>
+    <rect x="322" y="82" width="244" height="112" rx="12" fill="#f7f9fb" stroke="#dbe3ea"/>
+    <rect x="322" y="82" width="244" height="112" rx="12" fill="none" stroke="#1a7f4b" stroke-width="1.4" class="node-2"/>
+    <circle cx="350" cy="110" r="14" fill="#e6f4ec"/>
+    <path d="M344 110 l4 -8 l4 12 l4 -6" fill="none" stroke="#1a7f4b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="372" y="106" fill="#1a7f4b" font-family="ui-monospace, Menlo, monospace" font-size="10">STEP 02 / 所長</text>
+    <text x="372" y="126" fill="#1c2430" font-family="'Hiragino Sans','Yu Gothic UI',sans-serif" font-size="15" font-weight="700">承認（二者確認）</text>
+    <text x="340" y="152" fill="#68727f" font-family="'Hiragino Sans','Yu Gothic UI',sans-serif" font-size="11">承認待ちを確認して承認 / 却下</text>
+    <text x="340" y="170" fill="#68727f" font-family="'Hiragino Sans','Yu Gothic UI',sans-serif" font-size="11">操作は監査ログに追記</text>
+  </g>
+
+  <!-- step 3 -->
+  <g>
+    <rect x="614" y="82" width="244" height="112" rx="12" fill="#f7f9fb" stroke="#dbe3ea"/>
+    <rect x="614" y="82" width="244" height="112" rx="12" fill="none" stroke="#9a5b00" stroke-width="1.4" class="node-3"/>
+    <circle cx="642" cy="110" r="14" fill="#fdf1dc"/>
+    <path d="M650 104 a8 8 0 1 0 1 9 M650 99 v5 h-5" fill="none" stroke="#9a5b00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="664" y="106" fill="#9a5b00" font-family="ui-monospace, Menlo, monospace" font-size="10">STEP 03 / システム</text>
+    <text x="664" y="126" fill="#1c2430" font-family="'Hiragino Sans','Yu Gothic UI',sans-serif" font-size="15" font-weight="700">EVを計上・再計算</text>
+    <text x="632" y="152" fill="#68727f" font-family="'Hiragino Sans','Yu Gothic UI',sans-serif" font-size="11">0/100・50/50・数量比率でEV算定</text>
+    <text x="632" y="170" fill="#68727f" font-family="'Hiragino Sans','Yu Gothic UI',sans-serif" font-size="11">PV / AC / 指標 / 判定を更新</text>
+  </g>
+
+  <!-- step 4 -->
+  <g>
+    <rect x="906" y="82" width="264" height="112" rx="12" fill="#f7f9fb" stroke="#dbe3ea"/>
+    <rect x="906" y="82" width="264" height="112" rx="12" fill="none" stroke="#b42318" stroke-width="1.4" class="node-4"/>
+    <circle cx="934" cy="110" r="14" fill="#fdecea"/>
+    <path d="M928 115 l12 -12 M928 103 h6 v6" fill="none" stroke="#b42318" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="956" y="106" fill="#b42318" font-family="ui-monospace, Menlo, monospace" font-size="10">STEP 04 / 所長・経営</text>
+    <text x="956" y="126" fill="#1c2430" font-family="'Hiragino Sans','Yu Gothic UI',sans-serif" font-size="15" font-weight="700">判定 → 対策 → 再基準</text>
+    <text x="924" y="152" fill="#68727f" font-family="'Hiragino Sans','Yu Gothic UI',sans-serif" font-size="11">計画どおり / 要注意 / 要対策</text>
+    <text x="924" y="170" fill="#68727f" font-family="'Hiragino Sans','Yu Gothic UI',sans-serif" font-size="11">原因・対策・期限・v2ベースライン</text>
+  </g>
+
+  <!-- bottom loop -->
+  <path d="M1038 206 C1038 238, 160 238, 152 206" fill="none" stroke="#c7d0d9" stroke-width="1.2" stroke-dasharray="4 6"/>
+  <text x="600" y="252" text-anchor="middle" fill="#68727f" font-family="'Hiragino Sans','Yu Gothic UI',sans-serif" font-size="10">次の周回へ — 判定・対策・再ベースラインが次の基準になる</text>
+</svg>

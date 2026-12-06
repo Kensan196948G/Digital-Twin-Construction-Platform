@@ -1,0 +1,642 @@
+// Hono アプリ本体。Node（PostgreSQL）と Cloudflare Workers（D1）で共有する。
+import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { HTTPException } from 'hono/http-exception';
+import { z, ZodError } from 'zod';
+import type { Db } from './store/types';
+import {
+  createBaselineVersion,
+  getActions,
+  getAudit,
+  getEvent,
+  getPendingEvents,
+  getProject,
+  getSnapshots,
+  insertAction,
+  insertAudit,
+  insertCost,
+  insertProgressEvent,
+  listProjects,
+  loadEvaluationContext,
+  newId,
+  setEventStatus,
+  upsertSnapshot,
+} from './repo';
+import { evaluate, pickRule, toSnapshotRow } from './domain/evm';
+import { buildDashboard, buildElementList, snapshotDto } from './domain/dashboard';
+import { seedDemo } from './domain/demo';
+import { nowIso, parseIsoDate, todayIso } from './domain/date';
+import {
+  clearSessionCookie,
+  clientKey,
+  createRateLimiter,
+  createSessionToken,
+  normalizeHash,
+  requireAuth,
+  sessionCookie,
+  sha256Hex,
+  constantTimeEqual,
+  validateConfig,
+  type AppConfig,
+} from './auth';
+import type { ElementListDto, ProgressEventDto } from '../shared/types';
+import type { ProjectRow } from './store/types';
+
+export interface AppDeps {
+  db: Db;
+  config: AppConfig;
+  now?: () => Date;
+}
+
+const loginSchema = z.object({ password: z.string().min(1).max(200) });
+
+const eventSchema = z.object({
+  elementId: z.string().min(1).max(120),
+  eventType: z.enum(['start', 'complete', 'quantity']),
+  quantity: z.number().int().min(0).max(1_000_000).nullish(),
+  occurredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  note: z.string().max(500).optional().default(''),
+  evidenceRef: z.string().max(500).optional().default(''),
+});
+
+const costSchema = z.object({
+  kind: z.enum(['actual', 'commit', 'labor']),
+  workType: z.string().min(1).max(40),
+  amount: z.number().int().min(1).max(1_000_000_000_000),
+  period: z.string().regex(/^\d{4}-\d{2}$/),
+  note: z.string().max(300).optional().default(''),
+});
+
+const actionSchema = z.object({
+  cause: z.string().min(1).max(1000),
+  action: z.string().min(1).max(1000),
+  owner: z.string().min(1).max(80).optional().default('現場所長'),
+  dueDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .default(''),
+  decision: z.string().max(1000).optional().default(''),
+});
+
+const baselineSchema = z.object({
+  label: z.string().min(1).max(120),
+  adjustments: z
+    .array(
+      z.object({
+        monthIndex: z.number().int().min(1).max(120),
+        pvAmount: z.number().int().min(0).max(1_000_000_000_000),
+      }),
+    )
+    .max(120)
+    .optional()
+    .default([]),
+});
+
+const seedSchema = z.object({
+  reset: z.boolean().optional().default(false),
+  confirm: z.string().optional().default(''),
+});
+
+function jsonError(code: string, message: string, status = 400) {
+  return Response.json({ error: { code, message } }, { status });
+}
+
+function assertDate(value: string): void {
+  try {
+    parseIsoDate(value);
+  } catch {
+    throw new HTTPException(400, { message: '日付の形式が正しくありません（YYYY-MM-DD）' });
+  }
+}
+
+async function findProjectOr404(db: Db, key: string): Promise<ProjectRow> {
+  const project = await getProject(db, key);
+  if (!project) {
+    throw new HTTPException(404, { message: '現場が見つかりません' });
+  }
+  return project;
+}
+
+export function createApp(deps: AppDeps): Hono {
+  const { db, config } = deps;
+  const clock = deps.now ?? (() => new Date());
+  const app = new Hono();
+  const rateLimiter = createRateLimiter();
+  const configError = validateConfig(config);
+
+  app.use('*', async (c, next) => {
+    await next();
+    c.header('X-Content-Type-Options', 'nosniff');
+    c.header('X-Frame-Options', 'DENY');
+    c.header('Referrer-Policy', 'same-origin');
+    c.header('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+    c.header('Cache-Control', 'no-store');
+  });
+  app.use('/api/*', bodyLimit({ maxSize: 100 * 1024 }));
+
+  app.get('/api/health', async (c) => {
+    try {
+      await db.all<{ ok: number }>('SELECT 1 AS ok');
+      return c.json({
+        ok: true,
+        appEnv: config.appEnv,
+        configReady: configError === null,
+        time: nowIso(clock()),
+      });
+    } catch {
+      return c.json({ ok: false, message: 'database unavailable' }, 503);
+    }
+  });
+
+  app.post('/api/auth/login', async (c) => {
+    if (configError) return c.json({ error: { code: 'config_error', message: configError } }, 503);
+    const key = clientKey(c.req.header('cf-connecting-ip'), c.req.header('x-forwarded-for'));
+    if (!rateLimiter.check(key)) {
+      return c.json(
+        {
+          error: {
+            code: 'too_many_attempts',
+            message: '試行回数が上限に達しました。しばらく待ってください',
+          },
+        },
+        429,
+      );
+    }
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return jsonError('invalid_json', 'リクエストの形式が正しくありません');
+    }
+    const parsed = loginSchema.safeParse(body);
+    if (!parsed.success) return jsonError('validation_error', 'パスワードを入力してください');
+    const inputHash = await sha256Hex(parsed.data.password);
+    const expected = normalizeHash(config.passwordSha256);
+    if (!constantTimeEqual(inputHash, expected)) {
+      rateLimiter.recordFailure(key);
+      return c.json(
+        { error: { code: 'invalid_credentials', message: 'パスワードが正しくありません' } },
+        401,
+      );
+    }
+    rateLimiter.reset(key);
+    const token = await createSessionToken(config.sessionSecret, clock().getTime());
+    c.header('Set-Cookie', sessionCookie(token, config.appEnv !== 'local'));
+    return c.json({ ok: true });
+  });
+
+  app.post('/api/auth/logout', (c) => {
+    c.header('Set-Cookie', clearSessionCookie());
+    return c.json({ ok: true });
+  });
+
+  app.use('/api/*', requireAuth(config, rateLimiter));
+
+  app.get('/api/me', (c) => {
+    return c.json({
+      authenticated: true,
+      user: 'owner',
+      appEnv: config.appEnv,
+      demoMode: config.demoMode,
+    });
+  });
+
+  app.get('/api/projects', async (c) => {
+    const projects = await listProjects(db);
+    return c.json({
+      projects: projects.map((project) => ({
+        id: project.id,
+        code: project.code,
+        name: project.name,
+        bac: project.bac,
+        asOfDate: project.as_of_date,
+      })),
+    });
+  });
+
+  app.get('/api/projects/:id/dashboard', async (c) => {
+    const project = await findProjectOr404(db, c.req.param('id') ?? '');
+    const asOf = c.req.query('asOf') ?? project.as_of_date;
+    assertDate(asOf);
+    const context = await loadEvaluationContext(db, project, asOf);
+    const result = evaluate(context);
+    const pending = await getPendingEvents(db, project.id);
+    const actions = await getActions(db, project.id);
+    return c.json(buildDashboard({ context, result, pending, actions }));
+  });
+
+  app.get('/api/projects/:id/elements', async (c) => {
+    const project = await findProjectOr404(db, c.req.param('id') ?? '');
+    const asOf = c.req.query('asOf') ?? project.as_of_date;
+    assertDate(asOf);
+    const context = await loadEvaluationContext(db, project, asOf);
+    const result = evaluate(context);
+    return c.json<ElementListDto>(buildElementList(context, result));
+  });
+
+  app.get('/api/projects/:id/events', async (c) => {
+    const project = await findProjectOr404(db, c.req.param('id') ?? '');
+    const rows = await db.all<import('./store/types').ProgressEventRow & { element_name: string }>(
+      `SELECT pe.*, e.name AS element_name FROM progress_events pe
+       JOIN bim_elements e ON e.id = pe.element_id
+       WHERE pe.project_id = ? ORDER BY pe.occurred_on DESC, pe.created_at DESC LIMIT 100`,
+      [project.id],
+    );
+    const items: ProgressEventDto[] = rows.map((row) => ({
+      id: row.id,
+      elementId: row.element_id,
+      elementName: row.element_name,
+      eventType: row.event_type,
+      quantity: row.quantity,
+      occurredOn: row.occurred_on,
+      status: row.status,
+      note: row.note,
+      evidenceRef: row.evidence_ref,
+      submittedBy: row.submitted_by,
+      approvedBy: row.approved_by,
+      createdAt: row.created_at,
+    }));
+    return c.json({ events: items });
+  });
+
+  app.post('/api/projects/:id/progress-events', async (c) => {
+    const project = await findProjectOr404(db, c.req.param('id') ?? '');
+    const parsed = eventSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return jsonError('validation_error', '入力内容を確認してください');
+    assertDate(parsed.data.occurredOn);
+    const elementRows = await db.all<import('./store/types').BimElementRow>(
+      'SELECT * FROM bim_elements WHERE id = ? AND project_id = ?',
+      [parsed.data.elementId, project.id],
+    );
+    const element = elementRows[0];
+    if (!element) return jsonError('not_found', '部材が見つかりません', 404);
+    const rules = await db.all<import('./store/types').EvRuleRow>(
+      'SELECT * FROM ev_rules WHERE project_id = ?',
+      [project.id],
+    );
+    const rule = pickRule(rules, element.work_type, parsed.data.occurredOn);
+    if (rule === '0_100' && parsed.data.eventType === 'start') {
+      return jsonError('rule_mismatch', 'この工種は0/100計上のため着手イベントは不要です');
+    }
+    if (
+      rule === 'quantity' &&
+      parsed.data.eventType === 'quantity' &&
+      (parsed.data.quantity === null || parsed.data.quantity === undefined)
+    ) {
+      return jsonError('validation_error', '数量比率の工種では完了数量が必要です');
+    }
+    const now = nowIso(clock());
+    const event = {
+      id: newId('evt'),
+      project_id: project.id,
+      element_id: element.id,
+      event_type: parsed.data.eventType,
+      quantity: parsed.data.quantity ?? null,
+      occurred_on: parsed.data.occurredOn,
+      status: 'pending' as const,
+      note: parsed.data.note,
+      evidence_ref: parsed.data.evidenceRef,
+      submitted_by: 'site-staff',
+      approved_by: null,
+      created_at: now,
+    };
+    await insertProgressEvent(db, event);
+    await insertAudit(db, {
+      projectId: project.id,
+      entity: 'progress_event',
+      entityId: event.id,
+      action: 'submit',
+      actor: 'site-staff',
+      detail: `${element.name} / ${event.event_type}${event.quantity === null || event.quantity === undefined ? '' : ` ${event.quantity}`}`,
+    });
+    return c.json({ event: { id: event.id, status: event.status } }, 201);
+  });
+
+  app.post('/api/progress-events/:eventId/approve', async (c) => {
+    return decideEvent(c, db, clock, 'approved');
+  });
+
+  app.post('/api/progress-events/:eventId/reject', async (c) => {
+    return decideEvent(c, db, clock, 'rejected');
+  });
+
+  app.post('/api/projects/:id/costs', async (c) => {
+    const project = await findProjectOr404(db, c.req.param('id') ?? '');
+    const parsed = costSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return jsonError('validation_error', '原価の入力内容を確認してください');
+    const row = {
+      id: newId('cost'),
+      project_id: project.id,
+      kind: parsed.data.kind,
+      work_type: parsed.data.workType,
+      amount: parsed.data.amount,
+      period: parsed.data.period,
+      note: parsed.data.note,
+      created_at: nowIso(clock()),
+    };
+    await insertCost(db, row);
+    await insertAudit(db, {
+      projectId: project.id,
+      entity: 'cost',
+      entityId: row.id,
+      action: 'create',
+      actor: 'owner',
+      detail: `${row.kind} / ${row.work_type} / ${row.amount}`,
+    });
+    await recalculate(db, project, project.as_of_date, clock);
+    const context = await loadEvaluationContext(db, project, project.as_of_date);
+    const result = evaluate(context);
+    return c.json(
+      buildDashboard({
+        context,
+        result,
+        pending: await getPendingEvents(db, project.id),
+        actions: await getActions(db, project.id),
+      }),
+    );
+  });
+
+  app.post('/api/projects/:id/actions', async (c) => {
+    const project = await findProjectOr404(db, c.req.param('id') ?? '');
+    const parsed = actionSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return jsonError('validation_error', '対策の入力内容を確認してください');
+    if (parsed.data.dueDate) assertDate(parsed.data.dueDate);
+    const latest = await db.all<{ id: string; judgment: string }>(
+      'SELECT id, judgment FROM metric_snapshots WHERE project_id = ? ORDER BY snapshot_date DESC LIMIT 1',
+      [project.id],
+    );
+    const row = {
+      id: newId('act'),
+      project_id: project.id,
+      snapshot_id: latest[0]?.id ?? null,
+      judgment: latest[0]?.judgment ?? 'action',
+      cause: parsed.data.cause,
+      action: parsed.data.action,
+      owner: parsed.data.owner,
+      due_date: parsed.data.dueDate,
+      decision: parsed.data.decision,
+      status: 'open' as const,
+      new_baseline_version_id: null,
+      created_at: nowIso(clock()),
+    };
+    await insertAction(db, row);
+    await insertAudit(db, {
+      projectId: project.id,
+      entity: 'corrective_action',
+      entityId: row.id,
+      action: 'create',
+      actor: 'owner',
+      detail: row.cause.slice(0, 200),
+    });
+    const context = await loadEvaluationContext(db, project, project.as_of_date);
+    const result = evaluate(context);
+    return c.json(
+      {
+        action: {
+          id: row.id,
+          snapshotId: row.snapshot_id,
+          judgment: row.judgment,
+          cause: row.cause,
+          action: row.action,
+          owner: row.owner,
+          dueDate: row.due_date,
+          decision: row.decision,
+          status: row.status,
+          newBaselineVersionId: row.new_baseline_version_id,
+          createdAt: row.created_at,
+        },
+        dashboard: buildDashboard({
+          context,
+          result,
+          pending: await getPendingEvents(db, project.id),
+          actions: await getActions(db, project.id),
+        }),
+      },
+      201,
+    );
+  });
+
+  app.post('/api/projects/:id/baselines', async (c) => {
+    const project = await findProjectOr404(db, c.req.param('id') ?? '');
+    const parsed = baselineSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success)
+      return jsonError('validation_error', 'ベースラインの入力内容を確認してください');
+    const months = new Set<number>();
+    for (const adjustment of parsed.data.adjustments) {
+      if (adjustment.monthIndex > project.planned_months) {
+        return jsonError('validation_error', '計画月数の範囲外の月が指定されています');
+      }
+      if (months.has(adjustment.monthIndex)) {
+        return jsonError('validation_error', '同じ月が重複して指定されています');
+      }
+      months.add(adjustment.monthIndex);
+    }
+    const baseline = await createBaselineVersion(db, project, {
+      label: parsed.data.label,
+      adjustments: parsed.data.adjustments,
+      actor: 'owner',
+    });
+    await insertAudit(db, {
+      projectId: project.id,
+      entity: 'baseline',
+      entityId: baseline.id,
+      action: 'rebaseline',
+      actor: 'owner',
+      detail: `v${baseline.version_no} ${baseline.label}`,
+    });
+    await recalculate(db, project, project.as_of_date, clock);
+    const context = await loadEvaluationContext(db, project, project.as_of_date);
+    const result = evaluate(context);
+    return c.json(
+      {
+        baseline: {
+          id: baseline.id,
+          versionNo: baseline.version_no,
+          label: baseline.label,
+          isActive: true,
+          createdAt: baseline.created_at,
+        },
+        dashboard: buildDashboard({
+          context,
+          result,
+          pending: await getPendingEvents(db, project.id),
+          actions: await getActions(db, project.id),
+        }),
+      },
+      201,
+    );
+  });
+
+  app.post('/api/projects/:id/recalculate', async (c) => {
+    const project = await findProjectOr404(db, c.req.param('id') ?? '');
+    await recalculate(db, project, project.as_of_date, clock);
+    const context = await loadEvaluationContext(db, project, project.as_of_date);
+    const result = evaluate(context);
+    return c.json(
+      buildDashboard({
+        context,
+        result,
+        pending: await getPendingEvents(db, project.id),
+        actions: await getActions(db, project.id),
+      }),
+    );
+  });
+
+  app.get('/api/projects/:id/snapshots', async (c) => {
+    const project = await findProjectOr404(db, c.req.param('id') ?? '');
+    const [snapshots, baselines] = await Promise.all([
+      getSnapshots(db, project.id),
+      db.all<{ id: string; version_no: number }>(
+        'SELECT id, version_no FROM baseline_versions WHERE project_id = ?',
+        [project.id],
+      ),
+    ]);
+    const versionById = new Map(baselines.map((row) => [row.id, row.version_no]));
+    return c.json({
+      snapshots: snapshots.map((row) =>
+        snapshotDto(row, versionById.get(row.baseline_version_id) ?? 0),
+      ),
+    });
+  });
+
+  app.get('/api/projects/:id/audit', async (c) => {
+    const project = await findProjectOr404(db, c.req.param('id') ?? '');
+    const rows = await getAudit(db, project.id, 50);
+    return c.json({
+      entries: rows.map((row) => ({
+        id: row.id,
+        entity: row.entity,
+        entityId: row.entity_id,
+        action: row.action,
+        actor: row.actor,
+        detail: row.detail,
+        createdAt: row.created_at,
+      })),
+    });
+  });
+
+  app.post('/api/admin/seed', async (c) => {
+    if (!config.demoMode) {
+      return jsonError('forbidden', 'デモモードでは利用できません', 403);
+    }
+    const parsed = seedSchema.safeParse(await c.req.json().catch(() => ({})));
+    if (!parsed.success) return jsonError('validation_error', '入力内容を確認してください');
+    if (parsed.data.reset && parsed.data.confirm !== 'RESET_DEMO') {
+      return jsonError('confirmation_required', 'reset には confirm="RESET_DEMO" が必要です');
+    }
+    const result = await seedDemo(db, { reset: parsed.data.reset });
+    await insertAudit(db, {
+      projectId: result.projectId,
+      entity: 'project',
+      entityId: result.projectId,
+      action: 'seed',
+      actor: 'owner',
+      detail: parsed.data.reset ? 'デモデータを再投入' : 'デモデータを投入',
+    });
+    return c.json(result);
+  });
+
+  app.get('/api/projects/:id/baseline-months', async (c) => {
+    const project = await findProjectOr404(db, c.req.param('id') ?? '');
+    const context = await loadEvaluationContext(db, project, project.as_of_date);
+    return c.json({
+      baseline: {
+        id: context.baseline.id,
+        versionNo: context.baseline.version_no,
+        label: context.baseline.label,
+      },
+      months: context.baselineMonths.map((month) => ({
+        monthIndex: month.month_index,
+        pvAmount: month.pv_amount,
+      })),
+    });
+  });
+
+  app.all('/api/*', () => jsonError('not_found', 'APIが見つかりません', 404));
+
+  app.onError((error, c) => {
+    if (error instanceof HTTPException) {
+      return c.json({ error: { code: 'http_error', message: error.message } }, error.status);
+    }
+    if (error instanceof ZodError) {
+      return c.json(
+        { error: { code: 'validation_error', message: '入力内容を確認してください' } },
+        400,
+      );
+    }
+    console.error('[api] unhandled error:', error instanceof Error ? error.message : 'unknown');
+    return c.json(
+      { error: { code: 'internal_error', message: 'サーバーエラーが発生しました' } },
+      500,
+    );
+  });
+
+  return app;
+}
+
+async function decideEvent(
+  c: import('hono').Context,
+  db: Db,
+  clock: () => Date,
+  status: 'approved' | 'rejected',
+) {
+  const eventId = c.req.param('eventId') ?? '';
+  const event = await getEvent(db, eventId);
+  if (!event) return jsonError('not_found', 'イベントが見つかりません', 404);
+  if (event.status !== 'pending') {
+    return jsonError('conflict', 'このイベントは既に処理されています', 409);
+  }
+  const project = await findProjectOr404(db, event.project_id);
+  await setEventStatus(db, event.id, status, 'owner');
+  await insertAudit(db, {
+    projectId: project.id,
+    entity: 'progress_event',
+    entityId: event.id,
+    action: status === 'approved' ? 'approve' : 'reject',
+    actor: 'owner',
+    detail: event.note.slice(0, 200),
+  });
+  if (status === 'approved') {
+    await recalculate(db, project, project.as_of_date, clock);
+  }
+  const context = await loadEvaluationContext(db, project, project.as_of_date);
+  const result = evaluate(context);
+  return c.json(
+    buildDashboard({
+      context,
+      result,
+      pending: await getPendingEvents(db, project.id),
+      actions: await getActions(db, project.id),
+    }),
+  );
+}
+
+async function recalculate(
+  db: Db,
+  project: ProjectRow,
+  asOf: string,
+  clock: () => Date,
+): Promise<void> {
+  const context = await loadEvaluationContext(db, project, asOf);
+  const result = evaluate(context);
+  const row = {
+    id: newId('snap'),
+    ...toSnapshotRow(project.id, context.baseline.id, asOf, result, nowIso(clock())),
+  };
+  await upsertSnapshot(db, row);
+}
+
+export function appConfigFromEnv(env: Record<string, string | undefined>): AppConfig {
+  return {
+    appEnv: env.APP_ENV ?? 'local',
+    passwordSha256: env.APP_PASSWORD_SHA256 ?? '',
+    sessionSecret: env.SESSION_SECRET ?? '',
+    demoMode: env.DEMO_MODE === '1',
+  };
+}
+
+/** クライアントのデモ表示用に、今日の日付を返す（未使用時のフォールバック）。 */
+export function currentDateIso(): string {
+  return todayIso();
+}
