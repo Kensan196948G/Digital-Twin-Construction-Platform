@@ -14,7 +14,28 @@
 
 1. ハーネス設定で DEPLOY を許可する（または配備担当が別環境で実行する）。
 2. `docs/wrangler.example.jsonc` を `wrangler.jsonc` として配置し、D1 の `database_id` を実値にする。
-3. 下記 §2 の手順で D1 作成 → Migration → deploy → Secrets → Seed → スモーク。
+3. `docs/ci.example.yml` を `.github/workflows/ci.yml` として配置し、`verify` を Required Check にする。
+4. 下記 §2 の手順で D1 作成 → Migration → deploy → Secrets → Seed → スモーク。
+
+### 0.1 許可解除の条件（環境管理者向け）
+
+- 有効な設定: `~/.dsh-startup/self-evolution.config.json`（`enabled: true`）
+- リスク分類: `/home/kensan/Projects/Deep-Seek-Harness-Project/harness/policies/risk-classes.json` の `"DEPLOY": "critical"`
+- 最小の解除: `DEPLOY` を `"high"` にすると、`danger-full-access` では承認なしで通る（`SECRET` / `IDENTITY_CHANGE` は critical のまま維持）。全体を無効化する `enabled: false` は非推奨。
+- この設定は全セッション・全プロジェクトに影響する。変更後はDSH Webの再起動が必要。
+- 本セッションでは安全ゲートの自己変更を行っていない。
+
+### 0.2 Previewスモーク（配備後に実行）
+
+`scripts/preview-smoke.mjs` が、Health / 認証 / ダッシュボード / 静的UI / CSP / 監査を確認する。`--mutate` で完了確定→承認→再読込の書き込みも確認する。パスワードは出力に含めない。
+
+```bash
+BASE_URL='https://<worker>.<account>.workers.dev' \
+SMOKE_PASSWORD='<demo-password>' EXPECT_CSP=1 \
+node scripts/preview-smoke.mjs --mutate --out docs/evidence/preview/smoke.json
+```
+
+期待結果: 12 checks PASS。`docs/evidence/preview/smoke.json` にURL・時刻・指標・HTTPステータスだけを保存する。
 
 ## 1. 環境
 

@@ -215,19 +215,20 @@ pnpm dev:web
 
 ## ✅ 検証状況（2026-12-06 時点）
 
-| 検査                      |     結果      | 証拠                                                                         |
-| ------------------------- | :-----------: | ---------------------------------------------------------------------------- |
-| TypeScript 型検査         |      ✅       | `tsc --noEmit`                                                               |
-| ESLint                    |  ✅ 0 errors  | `eslint .`                                                                   |
-| Prettier                  |      ✅       | `prettier --check .`                                                         |
-| Unit テスト               |   ✅ 17/17    | `tests/unit/evm.test.ts`                                                     |
-| Integration テスト        |   ✅ 36/36    | PostgreSQL 12 + SQLite 12 + D1アダプタ 12（`tests/integration/api.test.ts`） |
-| Production build          |      ✅       | Vite + esbuild（`dist/`）                                                    |
-| Secret scan               | ✅ 0 findings | `scripts/secret-scan.mjs`                                                    |
-| 実ブラウザ E2E            | ✅ 25ステップ | Chrome + Playwright、[スクリーンショット](docs/evidence/e2e/)                |
-| OpenDesign anti-slop lint | ✅ 0 findings | `docs/design/ui-mockup.html`                                                 |
-| Cloudflare Preview        | 🚧 ブロック中 | ハーネス `self-evolution-policy` の DEPLOY=critical=deny                     |
-| GitHub Actions CI         |   🚧 未設定   | 同上（workflow書込が拒否）                                                   |
+| 検査                       |     結果      | 証拠                                                                         |
+| -------------------------- | :-----------: | ---------------------------------------------------------------------------- |
+| TypeScript 型検査          |      ✅       | `tsc --noEmit`                                                               |
+| ESLint                     |  ✅ 0 errors  | `eslint .`                                                                   |
+| Prettier                   |      ✅       | `prettier --check .`                                                         |
+| Unit テスト                |   ✅ 17/17    | `tests/unit/evm.test.ts`                                                     |
+| Integration テスト         |   ✅ 36/36    | PostgreSQL 12 + SQLite 12 + D1アダプタ 12（`tests/integration/api.test.ts`） |
+| Production build           |      ✅       | Vite + esbuild（`dist/`）                                                    |
+| Secret scan                | ✅ 0 findings | `scripts/secret-scan.mjs`                                                    |
+| 実ブラウザ E2E             | ✅ 25ステップ | Chrome + Playwright、[スクリーンショット](docs/evidence/e2e/)                |
+| OpenDesign anti-slop lint  | ✅ 0 findings | `docs/design/ui-mockup.html`                                                 |
+| Previewスモーク（dry-run） |   ✅ 12/12    | `scripts/preview-smoke.mjs`（Preview実行は未実施）                           |
+| Cloudflare Preview         | 🚧 ブロック中 | ハーネス `self-evolution-policy` の DEPLOY=critical=deny                     |
+| GitHub Actions CI          |   🚧 未設定   | 同上（workflow書込が拒否）                                                   |
 
 **E2Eで実際に操作したこと**: ログイン → ダッシュボード → 入力エラー → 完了確定の起票 → 承認 → EV 5.99億→6.24億 → **再読込しても保持** → 対策記録 → 再ベースライン v2 → 通信エラーと再試行 → 監査ログ → 紐づけ率90%。
 
