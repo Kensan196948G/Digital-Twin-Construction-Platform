@@ -94,6 +94,18 @@ E2E_BASE_URL='http://127.0.0.1:8790' E2E_PASSWORD='<demo-password>' pnpm e2e:loc
 
 ローカルでのドライラン（`--mutate`、2026-12-06）: **12/12 PASS**（EV 5.99億→6.24億、再読込後も保持、監査3行）。**Cloudflare Previewでの実行は未実施**。
 
+### 固定レイアウト（`tests/e2e/layout-check.mjs`, 22項目）
+
+1440×900 と 1280×800 の2ビューポートで、ログイン後に全画面・全タブを巡回し、次を検証する。
+
+- `document.documentElement.scrollHeight` がビューポート高以下（ページスクロール0）
+- `main` の `scrollHeight` が `clientHeight` 以下（内容のクリップなし）
+- `body` の `overflow` が `hidden`
+- ダッシュボード4タブ、進捗2タブ、対策3タブ、部材・監査のページ送り
+- ブラウザのJSエラーなし
+
+結果: **22/22 PASS**。スクリーンショットは `docs/evidence/ui-fixed/`。
+
 ## 3. 実行結果（2026-12-06 時点）
 
 | 検査                      | 結果                                | 証拠                                                 |

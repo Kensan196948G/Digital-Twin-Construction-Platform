@@ -4,9 +4,18 @@ import { api } from '../api';
 import { messageOf, useApiData, useToast } from '../hooks';
 import type { ProjectLite } from '../components/AppShell';
 import { ErrorPanel, PageHeader, SkeletonPanel, Spinner, Toast } from '../components/States';
-import { ActionList, JudgmentBanner } from '../components/DashboardParts';
+import { ActionList } from '../components/DashboardParts';
+import { Tabs, type TabItem } from '../components/Tabs';
 import { formatOku, formatSignedOku, judgmentTone } from '../format';
 import { Icon } from '../components/Icon';
+
+type ActionTab = 'action' | 'cost' | 'history';
+
+const ACTION_TABS: TabItem[] = [
+  { id: 'action', label: '対策・再ベースライン', icon: 'wrench' },
+  { id: 'cost', label: '原価の追加入力', icon: 'plus' },
+  { id: 'history', label: '対策の履歴', icon: 'list' },
+];
 
 interface ActionsData {
   dashboard: DashboardDto;
@@ -27,6 +36,7 @@ export function ActionsPage({ project }: { project: ProjectLite }) {
     return { dashboard, baseline };
   }, [project.id]);
   const toast = useToast();
+  const [tab, setTab] = useState<ActionTab>('action');
 
   const [cause, setCause] = useState('');
   const [action, setAction] = useState('');
@@ -208,7 +218,7 @@ export function ActionsPage({ project }: { project: ProjectLite }) {
   if (!data) return <>{header}</>;
 
   return (
-    <>
+    <div className={`page actions-page tab-${tab}`}>
       {header}
       {toast.toast ? (
         <Toast tone={toast.toast.tone} title={toast.toast.title} onClose={toast.clear}>
@@ -216,13 +226,14 @@ export function ActionsPage({ project }: { project: ProjectLite }) {
         </Toast>
       ) : null}
 
-      <JudgmentBanner
-        judgment={data.dashboard.judgment}
-        asOf={data.dashboard.asOf}
-        pendingCount={data.dashboard.pending.count}
+      <Tabs
+        items={ACTION_TABS}
+        value={tab}
+        onChange={(id) => setTab(id as ActionTab)}
+        ariaLabel="対策・原価・履歴"
       />
 
-      <div className="grid-2">
+      <div className="grid-2 actions-grid">
         <div className="card pad">
           <div className="section-head" style={{ margin: '0 0 12px' }}>
             <h2>対策を記録</h2>
@@ -381,88 +392,92 @@ export function ActionsPage({ project }: { project: ProjectLite }) {
         </div>
       </div>
 
-      <div className="section-head">
-        <h2>原価の追加入力</h2>
-        <span className="hint">実績・コミット・労務推定をACに反映する（追加後に再計算）</span>
-      </div>
-      <div className="card pad">
-        <form onSubmit={submitCost}>
-          <div className="form-grid">
-            <div className="field">
-              <label htmlFor="costKind">種別</label>
-              <select
-                id="costKind"
-                value={costKind}
-                onChange={(event) =>
-                  setCostKind(event.target.value as 'actual' | 'commit' | 'labor')
-                }
-              >
-                <option value="actual">実績原価</option>
-                <option value="commit">コミット原価</option>
-                <option value="labor">労務推定</option>
-              </select>
+      <div className="cost-section">
+        <div className="section-head">
+          <h2>原価の追加入力</h2>
+          <span className="hint">実績・コミット・労務推定をACに反映する（追加後に再計算）</span>
+        </div>
+        <div className="card pad">
+          <form onSubmit={submitCost}>
+            <div className="form-grid">
+              <div className="field">
+                <label htmlFor="costKind">種別</label>
+                <select
+                  id="costKind"
+                  value={costKind}
+                  onChange={(event) =>
+                    setCostKind(event.target.value as 'actual' | 'commit' | 'labor')
+                  }
+                >
+                  <option value="actual">実績原価</option>
+                  <option value="commit">コミット原価</option>
+                  <option value="labor">労務推定</option>
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="costWorkType">工種</label>
+                <select
+                  id="costWorkType"
+                  value={costWorkType}
+                  onChange={(event) => setCostWorkType(event.target.value)}
+                >
+                  {data.dashboard.workTypes.map((row) => (
+                    <option key={row.workType} value={row.workType}>
+                      {row.workType}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="costAmount">金額（万円）</label>
+                <input
+                  id="costAmount"
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={costAmount}
+                  onChange={(event) => setCostAmount(event.target.value)}
+                  placeholder="例: 500"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="costPeriod">対象月</label>
+                <input
+                  id="costPeriod"
+                  type="month"
+                  value={costPeriod}
+                  onChange={(event) => setCostPeriod(event.target.value)}
+                />
+              </div>
+              <div className="field span-2">
+                <label htmlFor="costNote">メモ</label>
+                <input
+                  id="costNote"
+                  value={costNote}
+                  maxLength={300}
+                  onChange={(event) => setCostNote(event.target.value)}
+                />
+              </div>
             </div>
-            <div className="field">
-              <label htmlFor="costWorkType">工種</label>
-              <select
-                id="costWorkType"
-                value={costWorkType}
-                onChange={(event) => setCostWorkType(event.target.value)}
-              >
-                {data.dashboard.workTypes.map((row) => (
-                  <option key={row.workType} value={row.workType}>
-                    {row.workType}
-                  </option>
-                ))}
-              </select>
+            {costError ? <div className="field-error">{costError}</div> : null}
+            <div className="form-foot">
+              <button type="submit" className="primary" disabled={costBusy}>
+                {costBusy ? <Spinner /> : <Icon name="plus" size={14} />} 原価を追加
+              </button>
             </div>
-            <div className="field">
-              <label htmlFor="costAmount">金額（万円）</label>
-              <input
-                id="costAmount"
-                type="number"
-                min={1}
-                step={1}
-                value={costAmount}
-                onChange={(event) => setCostAmount(event.target.value)}
-                placeholder="例: 500"
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="costPeriod">対象月</label>
-              <input
-                id="costPeriod"
-                type="month"
-                value={costPeriod}
-                onChange={(event) => setCostPeriod(event.target.value)}
-              />
-            </div>
-            <div className="field span-2">
-              <label htmlFor="costNote">メモ</label>
-              <input
-                id="costNote"
-                value={costNote}
-                maxLength={300}
-                onChange={(event) => setCostNote(event.target.value)}
-              />
-            </div>
-          </div>
-          {costError ? <div className="field-error">{costError}</div> : null}
-          <div className="form-foot">
-            <button type="submit" className="primary" disabled={costBusy}>
-              {costBusy ? <Spinner /> : <Icon name="plus" size={14} />} 原価を追加
-            </button>
-          </div>
-        </form>
+          </form>
+        </div>
       </div>
 
-      <div className="section-head">
-        <h2>対策の履歴</h2>
-        <span className="hint">{data.dashboard.actions.length}件</span>
+      <div className="history-section">
+        <div className="section-head">
+          <h2>対策の履歴</h2>
+          <span className="hint">{data.dashboard.actions.length}件</span>
+        </div>
+        <div className="card pad">
+          <ActionList actions={data.dashboard.actions} />
+        </div>
       </div>
-      <div className="card pad">
-        <ActionList actions={data.dashboard.actions} />
-      </div>
-    </>
+    </div>
   );
 }
