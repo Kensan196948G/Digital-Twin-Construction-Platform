@@ -123,10 +123,10 @@ AccessのCookieはブラウザのAccessセッションから取得するか、�
 
 ## 5. ロールバック
 
-- Worker: `wrangler deployments list` → `wrangler rollback <id>`。
-- カスタムドメイン: routeを外す。Accessアプリを削除。DNSレコードを削除。
+- Worker: `wrangler deployments list` → `wrangler rollback <id>`（現行の旧版は `4a9d9704-92f4-4526-91db-5786dabf8add`）。コードの revert と再ビルドだけでは `wrangler.jsonc` が失われ、再配備できない。
+- **旧版（JWT を検証しない）へ戻している間は、Access アプリを削除しない**（旧版はヘッダのメールを信用するため、Access を外すと偽装ヘッダで到達できる）。
+- カスタムドメイン・Access アプリ・DNS の削除は、Staging を撤去するときだけ行う。順序は「route を外す → Access アプリを削除 → DNS を削除」。
 - D1: `app_users` は追加テーブルのため、旧版アプリに戻しても既存データに影響しない。
-- アプリのロールバックは直前のcommitを再ビルドして配備する。
 
 ## 6. 費用・制約
 

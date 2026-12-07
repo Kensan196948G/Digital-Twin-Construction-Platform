@@ -108,7 +108,7 @@
 - **うれしいこと**
   - 「ローカルでは動くがPreviewでは動かない」を減らすため、SQL方言を共通部分に限定
   - 失敗したときの復旧手順が README / `docs/deployment.md` にある
-- **このMVPでの制約**: Entra ID SSO、ロール分離、WORM監査、CI/CDは未実装またはブロック中
+- **このMVPでの制約**: Entra ID SSO、WORM監査は未実装（Access 2名限定とadmin/userロールは実装済み、CI は #14 で設定済み）
 
 </details>
 
@@ -268,7 +268,7 @@ pnpm dev:web
 - ✅ **Cloudflare Preview配備**: 旧MVPは `evm-stg` に Cloudflare Access 保護付きで配備されています（未認証アクセスが Access ログインへ 302 になることを確認）。Preview上の主要業務フローの実動作確認は **未実施**です。
 - ✅ **GitHub Actions CI**: `.github/workflows/ci.yml`（#14）で `verify` が動き、`main` の必須チェックになっています。`build:d25` は CI の検査に未追加です（`.github/workflows/**` は承認PRの対象）。
 - 🎨 **OpenDesign**: デーモン（7456）が `ECONNREFUSED` のため、フルのartifact生成・登録は未実行です。design direction（`tech-utility`）と、導入済みパッケージの anti-slop linter を直接使って設計・検査しました。
-- 🔐 **認証**: 単一利用者のパスワード。Entra ID SSO・多要素認証・ロール分離は未実装。
+- 🔐 **認証**: ローカルは単一利用者のパスワード。Staging は Cloudflare Access（JWT 検証）と admin/user ロール。Entra ID SSO・多要素認証は未実装。
 - 🧱 **BIM連携**: IFC/CDEからの実取込は未実装。部材マスタはSeedの架空データ。
 - 🔁 **外部連携**: 原価・購買・工程システムとのAPI/CSV連携、Teams/メール通知、夜間バッチは未実装。
 - 🏢 **複数現場**: 現場1件のみ。支店・全社の3階層集約は未実装。
@@ -296,7 +296,7 @@ pnpm dev:web
 | 🌐  | [API](docs/api.md)                                      | 認証、エラー形式、エンドポイント、計算式          |
 | 🧪  | [テスト](docs/test.md)                                  | 実行コマンド、結果、カバレッジの境界              |
 | 🚀  | [配備・運用](docs/deployment.md)                        | ローカル/Preview、Secrets、スモーク、ロールバック |
-| 🌐  | [ドメイン/Access設計](docs/cloudflare-domain-access.md) | サブドメイン候補、Access2名、ロール設計（提案）   |
+| 🌐  | [ドメイン/Access設計](docs/cloudflare-domain-access.md) | サブドメイン、Access 2名、ロール設計              |
 | 🎨  | [UI設計（OpenDesign）](docs/design/README.md)           | 画面構成、デザイン判断、実装との対応              |
 | 🗺️  | [Backlog](docs/backlog.md)                              | P1〜P3の改善項目                                  |
 
