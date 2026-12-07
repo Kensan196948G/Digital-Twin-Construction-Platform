@@ -10,6 +10,7 @@ import {
   exportProject,
   judge,
   loadProject,
+  makeRecord,
   rebaseline,
   recalc,
   recordCountermeasure,
@@ -25,7 +26,7 @@ import {
 } from '../d25';
 import { applyRates } from './alloc';
 import { demoSite } from './demo';
-import { BAND_JA, layerRows } from './layers';
+import { BAND_JA, finalAssignment, layerRows, unresolved } from './layers';
 import { restoreLocal, saveLocal } from './store';
 import { buildScene, drawScene } from './scene3d';
 import { recordVideo, VIDEO_SIZE } from './video';
@@ -350,6 +351,23 @@ function workflow(): HTMLElement {
 let layers: DxfEntity[] = [];
 const learned: Record<string, string> = {};
 
+async function confirmLayers(assignment: Record<string, string> | null): Promise<void> {
+  if (!assignment) return;
+  const s = st.site;
+  const rec = await makeRecord(s.audit, {
+    at: now(),
+    actor: st.user,
+    role: st.role,
+    type: 'AI確認',
+    target: `${Object.keys(assignment).length}レイヤ`,
+    after: assignment,
+  });
+  st.site = { ...s, audit: [...s.audit, rec] };
+  st.msg = '';
+  void saveLocal(st.site);
+  render();
+}
+
 /** 図面（DXF）を読み、レイヤごとのAI推定と担当者の直しを表示する。 */
 function dxfCard(): HTMLElement {
   const input = h('input', {
@@ -372,7 +390,10 @@ function dxfCard(): HTMLElement {
       render();
     });
   });
-  const rows = layerRows(st.site, layers, learned).map((r) => {
+  const est = layerRows(st.site, layers, learned);
+  const assignment = finalAssignment(est, learned);
+  const pending = unresolved(est, learned).length;
+  const rows = est.map((r) => {
     const pick = h(
       'select',
       { 'aria-label': `${r.layer}の工種` },
@@ -404,6 +425,19 @@ function dxfCard(): HTMLElement {
     h('h3', {}, 'AIの下ごしらえ（図面のレイヤ→工種）'),
     h('div', { class: 'form' }, input),
     table(['レイヤ', '図形数', '信頼度', '帯', '根拠', '工種（直せます）'], rows),
+    h(
+      'div',
+      { class: 'form' },
+      h(
+        'button',
+        {
+          class: assignment ? 'btn ok' : 'btn',
+          ...(assignment ? {} : { disabled: '' }),
+          onclick: () => void confirmLayers(assignment),
+        },
+        assignment ? '確認を確定する' : `確定できません（要確認 ${pending}件）`,
+      ),
+    ),
     h('p', { class: 'note' }, '直した結果はこの画面の間だけ学習します。DXF（ASCII）のみ対応です。'),
   );
 }

@@ -28,3 +28,26 @@ describe('d25-ui layers（DXFレイヤの工種推定）', () => {
     expect(rows[0]?.estimate.code).toBe('RVT');
   });
 });
+
+import { finalAssignment, unresolved } from '../../src/d25-ui/layers';
+
+describe('d25-ui layers（F-08 確定の条件）', () => {
+  const rows = () => layerRows(makeSite(), [ent('4D_RVT_1'), ent('XYZ-999')], {});
+
+  it('要確認が残る間は確定できない', () => {
+    expect(unresolved(rows(), {}).map((r) => r.layer)).toEqual(['XYZ-999']);
+    expect(finalAssignment(rows(), {})).toBeNull();
+  });
+
+  it('全て選ぶと確定でき、割り当てが返る', () => {
+    const l = { 'XYZ-999': 'RVT' };
+    expect(unresolved(rows(), l)).toEqual([]);
+    expect(finalAssignment(layerRows(makeSite(), [ent('4D_RVT_1'), ent('XYZ-999')], l), l)).toEqual(
+      { '4D_RVT_1': 'RVT', 'XYZ-999': 'RVT' },
+    );
+  });
+
+  it('レイヤが無ければ確定できない', () => {
+    expect(finalAssignment([], {})).toBeNull();
+  });
+});
