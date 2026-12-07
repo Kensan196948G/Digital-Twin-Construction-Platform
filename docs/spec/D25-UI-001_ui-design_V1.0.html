@@ -1,0 +1,759 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drawing-to-5D</title>
+<style>
+:root{
+  --bg:#EAF3FB;--bg2:#DDEBF7;--s1:#F5FAFE;--s2:#FFFFFF;--s3:#E3EFF9;--ln:#D2E3F1;--ln2:#C3D8EA;
+  --tx:#12304A;--tx2:#34536D;--mu:#557087;--dim:#5E778C;
+  --pri:#2B78C5;--pri2:#174F86;--prid:#D6E8F7;--cy:#1F7DC0;--sky:#8EC3E6;
+  --amb:#C97A00;--amb2:#8F5500;--ambd:#FBE2BC;--vio:#6A4FC8;--vio2:#4E36A3;--viod:#ECE7FB;
+  --grn:#1F9D63;--grn2:#167A4C;--grnd:#D7F2E4;--red:#C2362A;--redd:#F6D5D0;--teal:#0F7F8F;--teal2:#0B5E6A;--teald:#DAF0F2;
+  --dc:var(--pri);--dc2:var(--pri2);--dcd:var(--prid);
+  --sh:0 1px 2px rgba(30,70,110,.06),0 4px 14px rgba(30,70,110,.06);
+  --sans:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;
+  --mono:ui-monospace,"Cascadia Mono",Consolas,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#BCD3E6}
+body{font-family:var(--sans);color:var(--tx);font-size:13px;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--dc);outline-offset:2px}
+.mono{font-family:var(--mono)}
+svg.i{width:18px;height:18px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+svg.i.sm{width:14px;height:14px}svg.i.xs{width:12px;height:12px}svg.i.lg{width:22px;height:22px}svg.i.xl{width:30px;height:30px}
+
+#stage{position:fixed;left:0;top:0;width:1600px;height:900px;transform-origin:0 0;display:grid;grid-template-columns:250px minmax(0,1fr) 344px;grid-template-rows:58px minmax(0,1fr);background:var(--bg);overflow:hidden}
+#stage::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(43,120,197,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(43,120,197,.045) 1px,transparent 1px);background-size:32px 32px;animation:gridmove 40s linear infinite;pointer-events:none}
+@keyframes gridmove{to{background-position:32px 32px}}
+
+/* ---------- side ---------- */
+#side{grid-row:1/3;position:relative;z-index:2;background:linear-gradient(180deg,#DDEBF7,#D6E6F4);border-right:1px solid var(--ln);display:flex;flex-direction:column;padding:12px 10px;gap:9px;min-height:0}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 4px 4px}
+.logo{width:40px;height:40px;border-radius:10px;background:var(--dc);color:#fff;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;flex:0 0 auto}
+.logo::after{content:"";position:absolute;inset:0;border:2px solid #fff;border-radius:10px;opacity:0;animation:ping 3.2s ease-out infinite}
+@keyframes ping{0%{opacity:.7;transform:scale(.55)}60%,100%{opacity:0;transform:scale(1.4)}}
+.brand b{font-size:14px;line-height:1.25;display:block}
+.brand small{font-size:10.5px;color:var(--mu);display:block;letter-spacing:.04em}
+.dmeta{display:flex;gap:5px;flex-wrap:wrap;padding:0 4px}
+.tag{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:5px;font-size:10.5px;font-weight:700;background:var(--s2);border:1px solid var(--ln2);color:var(--tx2);white-space:nowrap}
+.tag.dc{background:var(--dcd);border-color:transparent;color:var(--dc2)}
+.tag.amb{background:var(--ambd);border-color:transparent;color:var(--amb2)}
+.navlbl{font-size:10px;letter-spacing:.12em;color:var(--dim);padding:2px 8px 0;display:flex;justify-content:space-between}
+#nav{display:flex;flex-direction:column;gap:1px;min-height:0;overflow:hidden;flex:1 1 auto}
+.nv{position:relative;display:grid;grid-template-columns:22px 18px minmax(0,1fr);align-items:center;gap:7px;min-height:31px;padding:0 8px;border-radius:7px;border:0;background:transparent;color:var(--tx2);text-align:left;font-size:12.5px;transition:background .2s,color .2s}
+.nv .no{font-family:var(--mono);font-size:10.5px;color:var(--dim)}
+.nv span.t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nv:hover{background:rgba(255,255,255,.7);color:var(--tx)}
+.nv:hover .i{transform:translateX(2px) scale(1.1)}
+.nv .i{transition:transform .25s}
+.nv.on{background:var(--s2);color:var(--dc2);font-weight:700;box-shadow:var(--sh)}
+.nv.on .no{color:var(--dc)}
+.nv.on::before{content:"";position:absolute;left:-10px;top:7px;bottom:7px;width:3px;border-radius:0 3px 3px 0;background:var(--dc);animation:barIn .35s ease both}
+.nv.seen:not(.on) .no::after{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--grn);margin-left:3px;vertical-align:middle}
+@keyframes barIn{from{transform:scaleY(0)}}
+.ngrp{font-size:9.5px;color:var(--dim);letter-spacing:.1em;padding:5px 10px 1px}
+.sidefoot{display:flex;flex-direction:column;gap:7px}
+.prog{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:9px;background:var(--s1);border:1px solid var(--ln);font-size:11.5px;color:var(--tx2)}
+.prog .bar{flex:1}
+.kbd{font-family:var(--mono);font-size:10px;padding:1px 5px;border-radius:4px;border:1px solid var(--ln2);background:#fff;color:var(--tx2)}
+
+/* ---------- top ---------- */
+#top{grid-column:2/4;position:relative;z-index:2;display:flex;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid var(--ln);background:rgba(221,235,247,.92);backdrop-filter:blur(4px)}
+.crumb{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mu);min-width:0;white-space:nowrap}
+.crumb b{color:var(--tx);font-size:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:6px;border:1px solid var(--ln2);color:var(--tx2);font-size:11.5px;white-space:nowrap;background:rgba(255,255,255,.55)}
+.chip.demo{background:var(--ambd);border-color:var(--ambd);color:var(--amb2);font-weight:700}
+.tbtn{width:34px;height:34px;border-radius:7px;border:1px solid var(--ln2);background:var(--s2);color:var(--tx2);display:flex;align-items:center;justify-content:center;transition:all .2s;position:relative}
+.tbtn:hover{color:var(--dc);border-color:var(--dc);transform:translateY(-1px)}
+.tbtn.on{background:var(--dcd);border-color:var(--dc);color:var(--dc2)}
+.pgc{font-family:var(--mono);font-size:13px;font-weight:700;min-width:64px;text-align:center}
+.pgc small{color:var(--mu);font-weight:400}
+#autoRing{position:absolute;inset:-3px;width:40px;height:40px;transform:rotate(-90deg);pointer-events:none}
+#autoRing circle{fill:none;stroke:var(--dc);stroke-width:2.4;stroke-dasharray:113;stroke-dashoffset:113}
+
+/* ---------- main ---------- */
+#main{grid-column:2;grid-row:2;position:relative;z-index:1;min-width:0;min-height:0;overflow:hidden}
+.page{position:absolute;inset:0;padding:14px 18px 14px;display:none;flex-direction:column;gap:10px;min-height:0}
+.page.on{display:flex}
+.ph{display:flex;align-items:center;gap:12px}
+.ph .pic{width:44px;height:44px;border-radius:11px;background:var(--dc);color:#fff;display:flex;align-items:center;justify-content:center;flex:0 0 auto;box-shadow:0 6px 16px rgba(30,70,110,.18);animation:pop .6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes pop{0%{transform:scale(.4) rotate(-12deg);opacity:0}}
+.ph .k{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;color:var(--dc)}
+.ph h2{margin:1px 0 0;font-size:21px;line-height:1.25}
+.lead{margin:0;font-size:13px;color:var(--tx2);line-height:1.6;max-width:1060px}
+.pb{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.page.on .st{animation:rise .55s cubic-bezier(.2,.8,.2,1) both}
+.page.on .ph,.page.on .lead{animation:rise .45s cubic-bezier(.2,.8,.2,1) both}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}}
+
+.card{background:var(--s2);border:1px solid var(--ln);border-radius:12px;padding:12px 14px;min-width:0;min-height:0;position:relative;box-shadow:var(--sh)}
+.card.flat{box-shadow:none;background:var(--s1)}
+.card h3{margin:0 0 8px;font-size:13.5px;display:flex;align-items:center;gap:7px}
+.card h3 .i{color:var(--c,var(--dc))}
+.card h3 .r{margin-left:auto;font-weight:400;font-size:11px;color:var(--mu)}
+.card[data-dt]{cursor:pointer;transition:transform .2s,border-color .2s,box-shadow .2s}
+.card[data-dt]:hover{transform:translateY(-2px);border-color:var(--c,var(--dc));box-shadow:0 8px 22px rgba(30,70,110,.12)}
+.card.acc{border-top:3px solid var(--c,var(--dc))}
+.card p{margin:0;font-size:12px;line-height:1.6;color:var(--tx2)}
+.g{display:grid;gap:10px;min-height:0}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}.g5{grid-template-columns:repeat(5,minmax(0,1fr))}.g6{grid-template-columns:repeat(6,minmax(0,1fr))}
+.row{display:flex;gap:10px;min-height:0}
+.col{display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0}
+.fill{flex:1 1 0;min-height:0;min-width:0}
+.sub{font-size:11.5px;color:var(--mu)}
+.ico{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--c,var(--dc)) 14%,#fff);color:var(--c,var(--dc));flex:0 0 auto;transition:transform .3s}
+.card:hover .ico{transform:rotate(-8deg) scale(1.08)}
+.mini{display:flex;gap:10px;align-items:flex-start}
+.mini b{display:block;font-size:13px;margin-bottom:2px}
+.mini p{font-size:11.5px}
+ul.l{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--tx2);line-height:1.5}
+ul.l li{display:flex;gap:7px;align-items:flex-start}
+ul.l li>.i{color:var(--c,var(--dc));margin-top:2px}
+
+/* tables */
+table{border-collapse:collapse;width:100%;font-size:11.8px;table-layout:fixed}
+th{font-weight:700;color:var(--dim);text-align:left;padding:6px 8px;border-bottom:1.5px solid var(--ln2);font-size:11px;background:var(--s1);white-space:nowrap}
+td{padding:5px 8px;border-bottom:1px solid #E4EEF6;vertical-align:top;line-height:1.5;color:var(--tx2)}
+td b{color:var(--tx)}
+table.sm td{padding:4px 7px;font-size:11.3px;line-height:1.45}table.sm th{padding:5px 7px}
+tbody tr{transition:background .2s}
+tbody tr:hover{background:#EEF5FB}
+.page.on tbody tr{animation:rowIn .5s cubic-bezier(.2,.8,.2,1) both}
+@keyframes rowIn{from{opacity:0;transform:translateX(-10px)}}
+td.m,th.m{font-family:var(--mono)}
+td.c,th.c{text-align:center}td.r,th.r{text-align:right}
+.rid{font-family:var(--mono);font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:4px;background:var(--dcd);color:var(--dc2);white-space:nowrap}
+.rid.f{background:var(--prid);color:var(--pri2)}.rid.n{background:var(--teald);color:var(--teal2)}.rid.b{background:var(--teald);color:var(--teal2)}.rid.d{background:var(--viod);color:var(--vio2)}.rid.u{background:var(--ambd);color:var(--amb2)}
+.pri{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:4px;white-space:nowrap}
+.pri.m{background:var(--redd);color:var(--red)}.pri.s{background:var(--ambd);color:var(--amb2)}.pri.o{background:var(--s3);color:var(--tx2)}
+.ph1{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:4px;white-space:nowrap;background:var(--grnd);color:var(--grn2)}
+.ph2{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:4px;white-space:nowrap;background:var(--prid);color:var(--pri2)}
+.ph3{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:4px;white-space:nowrap;background:var(--viod);color:var(--vio2)}
+.k{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:10px;white-space:nowrap}
+.k.auto{background:var(--grnd);color:var(--grn2)}.k.ai{background:var(--ambd);color:var(--amb2)}.k.hum{background:var(--viod);color:var(--vio2)}.k.new{background:var(--redd);color:var(--red)}.k.fix{background:var(--teald);color:var(--teal2)}
+code{font-family:var(--mono);font-size:11px;background:var(--s3);padding:1px 5px;border-radius:4px;color:var(--pri2)}
+pre{margin:0;font-family:var(--mono);font-size:11px;line-height:1.55;background:#0F2A40;color:#D9E9F7;border-radius:10px;padding:10px 12px;overflow:hidden;white-space:pre;position:relative}
+pre .c{color:#7FA6C4}pre .s{color:#F7C97E}pre .k2{color:#8FD6F7}pre .n{color:#B5E8A5}
+pre::after{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,transparent,var(--sky),transparent);animation:scanx 3.5s linear infinite}
+@keyframes scanx{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+
+/* bars, kpis */
+.bar{height:7px;border-radius:4px;background:#D2E3F1;overflow:hidden}
+.bar>i{display:block;height:100%;border-radius:4px;width:0;background:var(--c,var(--dc));transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
+.kpi{display:flex;gap:10px;align-items:center}
+.kpi .v{font-family:var(--mono);font-size:24px;font-weight:700;line-height:1;color:var(--c,var(--dc))}
+.kpi .v small{font-size:11px;margin-left:2px}
+.kpi .l{font-size:11.5px;color:var(--mu);margin-top:3px}
+
+/* flow */
+.flow{display:flex;align-items:stretch;gap:0}
+.fs{flex:1 1 0;min-width:0;position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:5px;padding:10px 6px;border-radius:11px;background:var(--s2);border:1px solid var(--ln);box-shadow:var(--sh);transition:transform .25s,border-color .25s}
+.fs:hover{transform:translateY(-3px);border-color:var(--c,var(--dc))}
+.fs .fn{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--c,var(--dc)) 14%,#fff);color:var(--c,var(--dc));position:relative}
+.fs .fn::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--c,var(--dc));opacity:0;animation:ring 2.6s ease-out infinite;animation-delay:var(--rd,0s)}
+@keyframes ring{0%{opacity:.6;transform:scale(.8)}70%,100%{opacity:0;transform:scale(1.25)}}
+.fs b{font-size:12.5px}
+.fs small{font-size:10.8px;color:var(--mu);line-height:1.45}
+.fa{flex:0 0 26px;display:flex;align-items:center;justify-content:center;color:var(--dc)}
+.fa svg{animation:nudge 1.6s ease-in-out infinite}
+@keyframes nudge{50%{transform:translateX(4px)}}
+
+/* svg diagram helpers */
+.dg text{font-family:var(--sans)}
+.dg .mono{font-family:var(--mono)}
+.flowln{stroke-dasharray:6 6;animation:dash 1.2s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-12}}
+.dl{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.6s cubic-bezier(.4,0,.2,1) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.pulse{animation:pulse 2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes pulse{50%{transform:scale(1.18);opacity:.75}}
+.blink{animation:blink 1.4s ease-in-out infinite}
+@keyframes blink{50%{opacity:.35}}
+.spin{animation:spin 8s linear infinite;transform-box:fill-box;transform-origin:center}
+@keyframes spin{to{transform:rotate(360deg)}}
+.float{animation:float 4s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-5px)}}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--grn);display:inline-block;box-shadow:0 0 0 0 rgba(31,157,99,.5);animation:live 2s infinite}
+@keyframes live{70%{box-shadow:0 0 0 8px rgba(31,157,99,0)}100%{box-shadow:0 0 0 0 rgba(31,157,99,0)}}
+
+.call{display:flex;gap:9px;align-items:flex-start;padding:9px 12px;border-radius:9px;background:var(--s1);border:1px solid var(--ln);font-size:12px;color:var(--tx2);line-height:1.6}
+.call>.i{color:var(--c,var(--dc));margin-top:2px}
+.call.warn{background:#FFF7EA;border-color:var(--ambd)}.call.warn>.i{color:var(--amb)}
+.call.ng{background:#FFF3F1;border-color:var(--redd)}.call.ng>.i{color:var(--red)}
+.call.ok{background:#F2FBF6;border-color:#BFE6CF}.call.ok>.i{color:var(--grn)}
+.lane{border-radius:11px;border:1px solid var(--ln);background:var(--s2);padding:10px 12px;border-top:3px solid var(--c,var(--dc));box-shadow:var(--sh)}
+.lane .lh{display:flex;gap:8px;align-items:center;margin-bottom:7px}
+.lane .lh b{font-size:13px}
+.lane .lh small{display:block;font-size:10.5px;color:var(--mu)}
+.sw{width:12px;height:12px;border-radius:3px;display:inline-block;flex:0 0 auto;vertical-align:middle}
+.tl{display:flex;flex-direction:column;gap:0;position:relative}
+.tl .e{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;padding:4px 0;font-size:12px}
+.tl .e .d{width:22px;height:22px;border-radius:6px;display:flex;align-items:center;justify-content:center}
+
+/* ---------- right ---------- */
+#detail{grid-column:3;grid-row:2;position:relative;z-index:2;border-left:1px solid var(--ln);background:var(--s1);padding:12px;display:flex;flex-direction:column;gap:10px;min-height:0;overflow:hidden}
+.rcard{background:var(--s2);border:1px solid var(--ln);border-radius:12px;padding:11px 12px;box-shadow:var(--sh);min-height:0}
+.rcard h4{margin:0 0 7px;font-size:12.5px;display:flex;align-items:center;gap:7px}
+.rcard h4 .i{color:var(--dc)}
+.rcard h4 .r{margin-left:auto;font-weight:400;font-size:10.5px;color:var(--mu)}
+.dochd{display:flex;gap:10px;align-items:center}
+.ringw{position:relative;width:52px;height:52px;flex:0 0 auto}
+.ringw svg{width:52px;height:52px;transform:rotate(-90deg)}
+.ringw circle{fill:none;stroke-width:5}
+.ringw .trk{stroke:#D2E3F1}.ringw .val{stroke:var(--dc);stroke-linecap:round;stroke-dasharray:138;stroke-dashoffset:138;transition:stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1)}
+.ringw b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:12px}
+#pts{display:flex;flex-direction:column;gap:7px}
+#pts .pt{display:flex;gap:8px;font-size:12px;line-height:1.55;color:var(--tx2);animation:slide .45s cubic-bezier(.2,.8,.2,1) both}
+#pts .pt .n{width:20px;height:20px;border-radius:6px;background:var(--dcd);color:var(--dc2);font-family:var(--mono);font-size:10.5px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:0 0 auto;margin-top:1px}
+@keyframes slide{from{opacity:0;transform:translateX(18px)}}
+#dtl{display:none;flex-direction:column;gap:7px;animation:slide .4s cubic-bezier(.2,.8,.2,1) both}
+#dtl.on{display:flex}
+#dtl b{font-size:14px}
+#dtl p{margin:0;font-size:12px;line-height:1.65;color:var(--tx2)}
+.steps7{display:flex;flex-direction:column;gap:3px}
+.s7{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:7px;height:24px;padding:0 6px;border-radius:6px;font-size:11.5px;color:var(--dim);transition:all .35s}
+.s7 .n{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--s3);font-family:var(--mono);font-size:10px;font-weight:700}
+.s7.on{background:var(--dcd);color:var(--tx);font-weight:700}
+.s7.on .n{background:var(--dc);color:#fff;animation:pop .5s both}
+.trace{display:flex;flex-direction:column;gap:4px}
+.trace a{display:grid;grid-template-columns:58px minmax(0,1fr) 14px;gap:6px;align-items:center;text-decoration:none;font-size:11.5px;padding:4px 6px;border-radius:6px;color:var(--tx2);transition:background .2s}
+.trace a:hover{background:var(--s3);color:var(--tx)}
+.trace a .rid{text-align:center}
+.docset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.docset a{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:7px;border:1px solid var(--ln);background:var(--s1);text-decoration:none;font-size:11px;color:var(--tx2);transition:all .2s;min-width:0}
+.docset a span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.docset a:hover{border-color:var(--dc);transform:translateY(-1px)}
+.docset a.on{background:var(--dcd);border-color:var(--dc);color:var(--dc2);font-weight:700}
+
+#toast{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:50;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.tst{display:flex;align-items:center;gap:9px;padding:9px 14px;border-radius:9px;background:#fff;border:1px solid var(--ln2);box-shadow:0 10px 30px rgba(30,70,110,.18);font-size:12.5px;animation:tin .35s cubic-bezier(.2,.8,.2,1) both}
+.tst.out{animation:tout .3s ease forwards}
+@keyframes tin{from{opacity:0;transform:translateY(12px)}}@keyframes tout{to{opacity:0;transform:translateY(8px)}}
+
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}.dl{stroke-dashoffset:0}}
+@media print{
+  html,body{overflow:visible;height:auto;background:#fff}
+  #stage{position:static;transform:none!important;width:auto!important;height:auto!important;display:block}
+  #stage::before,#side,#top,#detail,#toast{display:none!important}
+  #main{overflow:visible}
+  .page{position:relative;display:flex!important;width:1080px;height:760px;page-break-after:always;break-after:page}
+  .page .st,.page tbody tr{animation:none!important}
+  @page{size:A4 landscape;margin:8mm}
+}
+@keyframes pvup{from{transform:scaleY(0)}}
+/* wireframe helpers (UI設計書) */
+.wfr{position:relative;border:1px solid var(--ln2);border-radius:10px;background:#F3F9FE;overflow:hidden}
+.wb{position:absolute;border-radius:6px;background:#fff;border:1px solid #C3D8EA;display:flex;align-items:center;justify-content:center;font-size:10.5px;color:var(--tx2);text-align:center;padding:2px 4px;line-height:1.3;transition:all .25s}
+.wb:hover{border-color:var(--dc);box-shadow:0 0 0 3px color-mix(in srgb,var(--dc) 18%,transparent);z-index:3}
+.wb.h{background:#DDEBF7}.wb.a{background:var(--dcd);border-color:var(--dc);color:var(--dc2);font-weight:700}
+.wb.r{background:#FFF3F1;border-color:var(--redd);color:var(--red)}.wb.g{background:#F2FBF6;border-color:#BFE6CF;color:var(--grn2)}.wb.d{background:transparent;border-style:dashed}
+.wb.dk{background:#12304A;color:#D9E9F7;border-color:#12304A}
+.wb .cn{position:absolute;left:-6px;top:-6px;width:18px;height:18px;border-radius:50%;background:var(--dc);color:#fff;font-size:10px;font-weight:700;font-family:var(--mono);display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px #fff;animation:pop .5s both}
+.leg{display:flex;flex-direction:column;gap:5px}
+.leg div{display:grid;grid-template-columns:20px minmax(0,1fr);gap:7px;font-size:11.5px;color:var(--tx2);line-height:1.45}
+.leg .cn{width:18px;height:18px;border-radius:50%;background:var(--dc);color:#fff;font-size:10px;font-weight:700;font-family:var(--mono);display:flex;align-items:center;justify-content:center;margin-top:1px}
+.swc{display:flex;flex-direction:column;gap:4px;align-items:flex-start;font-size:11px}
+.swc i{display:block;width:100%;height:34px;border-radius:8px;border:1px solid rgba(0,0,0,.06)}
+.icg{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
+.icg div{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border-radius:9px;background:var(--s1);border:1px solid var(--ln);font-size:10.5px;color:var(--tx2);text-align:center;transition:transform .25s,border-color .25s}
+.icg div:hover{transform:translateY(-3px) scale(1.04);border-color:var(--dc);color:var(--dc2)}
+.icg div svg{color:var(--dc)}
+.demo-btn{height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--ln2);background:#fff;font-size:12.5px;display:inline-flex;align-items:center;gap:7px;transition:all .2s}
+.demo-btn:hover{transform:translateY(-1px)}
+.demo-btn.pri{background:#2B78C5;border-color:#2B78C5;color:#fff;font-weight:700}
+.demo-btn.ng{background:transparent;border-color:#F6D5D0;color:#C2362A}
+
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
+<symbol id="i-checkc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.5"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+<symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-2.5z"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+<symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/></symbol>
+<symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 4v16M16 4v16"/></symbol>
+<symbol id="i-prev" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+<symbol id="i-next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+<symbol id="i-ruler" viewBox="0 0 24 24"><path d="M3 17 17 3l4 4L7 21z"/><path d="m7 13 2 2M10 10l2 2M13 7l2 2"/></symbol>
+<symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+<symbol id="i-cursor" viewBox="0 0 24 24"><path d="m5 3 14 8-6 2-2 6z"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+<symbol id="i-coins" viewBox="0 0 24 24"><ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v5c0 1.7 2.7 3 6 3s6-1.3 6-3V7"/><path d="M9 15v2c0 1.7 2.7 3 6 3s6-1.3 6-3v-5c0-1.7-2.7-3-6-3"/></symbol>
+<symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h6"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m7 15 4-5 3 3 5-7"/></symbol>
+<symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 18 4-6"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 13.5a6.5 6.5 0 0 1 3.5 6.5"/></symbol>
+<symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+<symbol id="i-hammer" viewBox="0 0 24 24"><path d="m14 6 4 4M3 21l9-9M12 4l3-1 6 6-1 3-3-1-5-5z"/></symbol>
+<symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-calc" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15v3M8 18h4"/></symbol>
+<symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10M18 11c0 4-6 3-11 6"/></symbol>
+<symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
+<symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></symbol>
+<symbol id="i-water" viewBox="0 0 24 24"><path d="M2 8c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 13c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 18c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/></symbol>
+<symbol id="i-road" viewBox="0 0 24 24"><path d="M8 3 4 21M16 3l4 18M12 4v3M12 10v3M12 16v4"/></symbol>
+<symbol id="i-mountain" viewBox="0 0 24 24"><path d="M2 20 9 8l4 6 3-4 6 10z"/></symbol>
+<symbol id="i-anchor" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><path d="M12 7v14M5 12H3a9 9 0 0 0 18 0h-2M8 11h8"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+<symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></symbol>
+<symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/></symbol>
+<symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+<symbol id="i-code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></symbol>
+<symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-1 .2"/><path d="M20 4v14h-7"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="M3 6 9 3l6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></symbol>
+<symbol id="i-layout" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12"/></symbol>
+<symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/></symbol>
+<symbol id="i-type" viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></symbol>
+<symbol id="i-move" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14M8 8l-3 4 3 4M16 8l3 4-3 4"/></symbol>
+<symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+<symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+<symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9M10 13h4"/></symbol>
+<symbol id="i-hash" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14M10 3 8 21M16 3l-2 18"/></symbol>
+<symbol id="i-box" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></symbol>
+<symbol id="i-scale" viewBox="0 0 24 24"><path d="M12 3v18M5 21h14M6 7h12M6 7l-3 7a3 3 0 0 0 6 0zM18 7l-3 7a3 3 0 0 0 6 0z"/></symbol>
+<symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></symbol>
+<symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
+<symbol id="i-offline" viewBox="0 0 24 24"><path d="M2 8.5a16 16 0 0 1 5-2.8M22 8.5A16 16 0 0 0 11 4.2M5 12a11 11 0 0 1 4-2.2M19 12a11 11 0 0 0-3-1.8M8.5 15.5a5 5 0 0 1 7 0M12 20h.01M3 3l18 18"/></symbol>
+<symbol id="i-print" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M6 14h12v7H6z"/></symbol>
+<symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 3l9 8M5 9.5V21h14V9.5"/></symbol>
+<symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V3h9l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.3"/></symbol>
+<symbol id="i-split" viewBox="0 0 24 24"><path d="M12 3v6M12 9 5 16v5M12 9l7 7v5"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+<symbol id="i-test" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L4 19a2 2 0 0 0 2 3h12a2 2 0 0 0 2-3l-6-10V3"/><path d="M7 15h10"/></symbol>
+<symbol id="i-bug" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="13" rx="5"/><path d="M9 7a3 3 0 0 1 6 0M3 12h4M17 12h4M4 7l3 2M20 7l-3 2M4 19l3-2M20 19l-3-2"/></symbol>
+<symbol id="i-state" viewBox="0 0 24 24"><circle cx="5" cy="12" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="19" cy="18" r="3"/><path d="M8 11l8-4M8 13l8 4"/></symbol>
+<symbol id="i-msg" viewBox="0 0 24 24"><path d="M4 4h16v12H8l-4 4z"/><path d="M8 9h8M8 12h5"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></symbol>
+<symbol id="i-access" viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="1.8"/><path d="M5 8h14M12 8v6M12 14l-3 7M12 14l3 7"/></symbol>
+<symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></symbol>
+<symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></symbol>
+</svg>
+
+<div id="stage">
+<aside id="side">
+  <div class="brand"><div class="logo"><svg class="i lg"><use id="logoIc" href="#i-target"/></svg></div><div style="min-width:0"><small>DRAWING-TO-5D（仮称）</small><b id="docName"></b><small id="docSub"></small></div></div>
+  <div class="dmeta"><span class="tag dc" id="docVer"></span><span class="tag amb">WG検討用（案）</span><span class="tag">2026-12-07</span></div>
+  <div class="navlbl"><span>CONTENTS</span><span id="navCnt"></span></div>
+  <nav id="nav" aria-label="章"></nav>
+  <div class="sidefoot">
+    <div class="prog"><svg class="i sm" style="color:var(--dc)"><use href="#i-book"/></svg><span id="progTxt" class="mono"></span><div class="bar"><i id="progBar" style="width:0"></i></div></div>
+    <div class="prog" style="justify-content:space-between"><span style="display:flex;align-items:center;gap:6px"><span class="dot"></span>オフライン · 単一ファイル</span><span><span class="kbd">←</span> <span class="kbd">→</span></span></div>
+  </div>
+</aside>
+<header id="top">
+  <div class="crumb"><span>Drawing-to-5D</span><svg class="i xs"><use href="#i-next"/></svg><span id="crDoc"></span><svg class="i xs"><use href="#i-next"/></svg><b id="crCh"></b></div>
+  <div style="margin-left:auto;display:flex;align-items:center;gap:8px">
+    <span class="chip demo">数値・図面は架空例</span>
+    <span class="chip"><svg class="i sm"><use href="#i-offline"/></svg>通信なし</span>
+    <button class="tbtn" id="bPrev" aria-label="前の章"><svg class="i sm"><use href="#i-prev"/></svg></button>
+    <span class="pgc" id="pgc"></span>
+    <button class="tbtn" id="bNext" aria-label="次の章"><svg class="i sm"><use href="#i-next"/></svg></button>
+    <button class="tbtn" id="bAuto" aria-label="自動めくり"><svg class="i sm"><use id="autoIc" href="#i-play"/></svg><svg id="autoRing" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18"/></svg></button>
+    <button class="tbtn" id="bPrint" aria-label="印刷（全章）"><svg class="i sm"><use href="#i-print"/></svg></button>
+  </div>
+</header>
+<main id="main"><div id="toast" aria-live="polite"></div></main>
+<aside id="detail" aria-label="詳細">
+  <div class="rcard"><div class="dochd"><div class="ringw"><svg viewBox="0 0 52 52"><circle class="trk" cx="26" cy="26" r="22"/><circle class="val" id="rRing" cx="26" cy="26" r="22"/></svg><b id="rPct">0%</b></div><div style="min-width:0;line-height:1.45"><b id="rDoc" style="font-size:13.5px"></b><div class="sub mono" id="rId"></div><div class="sub" id="rCh"></div></div></div></div>
+  <div class="rcard" style="flex:1 1 auto;display:flex;flex-direction:column">
+    <h4 id="rHd"><svg class="i sm"><use href="#i-star"/></svg><span id="rHdT">この章の要点</span><button id="rBack" class="tag" style="margin-left:auto;display:none;cursor:pointer">要点に戻る</button></h4>
+    <div id="pts"></div>
+    <div id="dtl"><b id="dtlT"></b><p id="dtlD"></p></div>
+    <div class="sub" id="rHint" style="margin-top:auto;padding-top:8px;display:flex;gap:6px;align-items:center"><svg class="i xs"><use href="#i-cursor"/></svg>カードや項目をクリックすると、ここに詳細を表示します</div>
+  </div>
+  <div class="rcard"><h4><svg class="i sm"><use href="#i-compass"/></svg>流れの中の位置<span class="r">7ステップ</span></h4><div class="steps7" id="steps7"></div></div>
+  <div class="rcard"><h4><svg class="i sm"><use href="#i-link"/></svg>関連する記述<span class="r">他の3部へ</span></h4><div class="trace" id="trace"></div></div>
+  <div class="rcard"><h4><svg class="i sm"><use href="#i-book"/></svg>文書セット<span class="r">4部</span></h4><div class="docset" id="docset"></div></div>
+</aside>
+</div>
+
+<script>
+/* ===== 共通ヘルパー（4文書共通） ===== */
+var $ = function (s, r) { return (r || document).querySelector(s); };
+var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+var ic = function (id, cls) { return '<svg class="i ' + (cls == null ? 'sm' : cls) + '"><use href="#i-' + id + '"/></svg>'; };
+var RM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+var DOCS = {
+  req: { file: 'Drawing-to-5D_要件定義書_V1.0.html', s: '要件', n: '要件定義書', icon: 'target', c: ['#2B78C5', '#174F86', '#D6E8F7'], cls: 'f' },
+  bd: { file: 'Drawing-to-5D_基本設計書_V1.0.html', s: '基本', n: '基本設計書', icon: 'layers', c: ['#0F7F8F', '#0B5E6A', '#DAF0F2'], cls: 'b' },
+  dd: { file: 'Drawing-to-5D_詳細設計仕様書_V1.0.html', s: '詳細', n: '詳細設計仕様書', icon: 'code', c: ['#6A4FC8', '#4E36A3', '#ECE7FB'], cls: 'd' },
+  ui: { file: 'Drawing-to-5D_UI設計書_V1.0.html', s: 'UI', n: 'UI設計書', icon: 'palette', c: ['#C97A00', '#8F5500', '#FBE2BC'], cls: 'u' }
+};
+var STEPS7 = [['取り込み', 'upload', '自動'], ['AIの下ごしらえ', 'spark', 'AI'], ['3D・施工区分', 'cube', '自動'], ['担当者の確認', 'user', '担当者'], ['4D化', 'cal', '自動'], ['5D化（基準線）', 'coins', '承認'], ['毎日読む（運用）', 'gauge', '二者確認']];
+var H = {
+  // card: {t,i,c,r,body,x:[title,detail],cls,st}
+  card: function (o) {
+    var dt = o.x ? ' data-dt="' + esc(o.x[0]) + '" data-dd="' + esc(o.x[1]) + '"' : '';
+    return '<div class="card st ' + (o.cls || '') + '" style="' + (o.c ? '--c:' + o.c + ';' : '') + (o.st || '') + '"' + dt + '>' + (o.t ? '<h3>' + (o.i ? ic(o.i) : '') + o.t + (o.r ? '<span class="r">' + o.r + '</span>' : '') + '</h3>' : '') + (o.body || '') + '</div>';
+  },
+  mini: function (o) {
+    var dt = o.x ? ' data-dt="' + esc(o.x[0]) + '" data-dd="' + esc(o.x[1]) + '"' : '';
+    return '<div class="card st ' + (o.cls || '') + '" style="' + (o.c ? '--c:' + o.c + ';' : '') + (o.st || '') + '"' + dt + '><div class="mini"><span class="ico">' + ic(o.i, '') + '</span><div style="min-width:0"><b>' + o.t + '</b>' + (o.p ? '<p>' + o.p + '</p>' : '') + (o.body || '') + '</div></div></div>';
+  },
+  tbl: function (head, rows, o) {
+    o = o || {};
+    var cg = o.w ? '<colgroup>' + o.w.map(function (w) { return '<col style="width:' + w + '">'; }).join('') + '</colgroup>' : '';
+    return '<table class="' + (o.sm ? 'sm' : '') + '">' + cg + '<thead><tr>' + head.map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      rows.map(function (r) { return '<tr>' + r.map(function (c, j) { return '<td' + (o.cl && o.cl[j] ? ' class="' + o.cl[j] + '"' : '') + '>' + c + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+  },
+  ul: function (items, icon, c) { return '<ul class="l"' + (c ? ' style="--c:' + c + '"' : '') + '>' + items.map(function (t) { return '<li>' + ic(icon || 'check') + '<span>' + t + '</span></li>'; }).join('') + '</ul>'; },
+  flow: function (items) {
+    return '<div class="flow st">' + items.map(function (s, i) {
+      return (i ? '<div class="fa">' + ic('next', '') + '</div>' : '') + '<div class="fs" style="--c:' + (s.c || 'var(--dc)') + ';--rd:' + (i * 0.35) + 's"' + (s.x ? ' data-dt="' + esc(s.x[0]) + '" data-dd="' + esc(s.x[1]) + '"' : '') + '><span class="fn">' + ic(s.i, 'lg') + '</span><b>' + s.t + '</b>' + (s.k ? '<span class="k ' + s.k[0] + '">' + s.k[1] + '</span>' : '') + (s.s ? '<small>' + s.s + '</small>' : '') + '</div>';
+    }).join('') + '</div>';
+  },
+  kpi: function (o) { return '<div class="card st" style="--c:' + (o.c || 'var(--dc)') + '"><div class="kpi"><span class="ico">' + ic(o.i, '') + '</span><div><div class="v"><span data-count="' + o.v + '">0</span><small>' + (o.u || '') + '</small></div><div class="l">' + o.l + '</div></div></div></div>'; },
+  call: function (txt, kind, icon) { return '<div class="call st ' + (kind || '') + '">' + ic(icon || (kind === 'warn' ? 'alert' : kind === 'ng' ? 'x' : kind === 'ok' ? 'checkc' : 'info')) + '<div>' + txt + '</div></div>'; },
+  bar: function (pct, c) { return '<div class="bar"' + (c ? ' style="--c:' + c + '"' : '') + '><i data-w="' + pct + '"></i></div>'; },
+  rid: function (id, cls) { return '<span class="rid ' + (cls || '') + '">' + id + '</span>'; },
+  pri: function (p) { return { '必須': '<span class="pri m">必須</span>', '推奨': '<span class="pri s">推奨</span>', '任意': '<span class="pri o">任意</span>' }[p] || p; },
+  ph: function (n) { return '<span class="ph' + n + '">第' + n + '段階</span>'; },
+  kd: function (k) { return { '自動': '<span class="k auto">' + ic('zap', 'xs') + '自動</span>', 'AI': '<span class="k ai">' + ic('spark', 'xs') + 'AI</span>', '担当者': '<span class="k hum">' + ic('user', 'xs') + '担当者</span>', '新規': '<span class="k new">新規</span>', '修正': '<span class="k fix">修正</span>' }[k] || k; },
+  lane: function (o) { return '<div class="lane st" style="--c:' + o.c + '"' + (o.x ? ' data-dt="' + esc(o.x[0]) + '" data-dd="' + esc(o.x[1]) + '"' : '') + '><div class="lh"><span class="ico">' + ic(o.i, '') + '</span><div><b>' + o.t + '</b><small>' + (o.s || '') + '</small></div></div>' + (o.body || '') + '</div>'; },
+  code: function (s) { return '<pre class="st">' + s + '</pre>'; }
+};
+
+/* wireframe: items = [x,y,w,h,label,cls,num] (%) */
+function WF(items, h, st) { return '<div class="wfr st" style="height:' + h + ';' + (st || '') + '">' + items.map(function (b) { return '<div class="wb ' + (b[5] || '') + '" style="left:' + b[0] + '%;top:' + b[1] + '%;width:' + b[2] + '%;height:' + b[3] + '%">' + (b[6] ? '<span class="cn">' + b[6] + '</span>' : '') + b[4] + '</div>'; }).join('') + '</div>'; }
+function LEG(items) { return '<div class="leg">' + items.map(function (t, i) { return '<div><span class="cn">' + (i + 1) + '</span><span>' + t + '</span></div>'; }).join('') + '</div>'; }
+var DOC = {
+  key: 'ui', id: 'D25-UI-001', ver: 'V1.0', sub: '画面の見た目と動き',
+  chapters: [
+    /* 01 */
+    { id: 'u-intro', grp: '方針', icon: 'compass', title: 'UI設計の方針 — 5つの原則', steps: [1, 2, 3, 4, 5, 6, 7],
+      lead: '現場代理人が<b>朝の5分で着地を読める</b>画面を目指します。5D EVM Twin 土木版の画面を土台に、統合構想の7ステップをそのまま操作の順序にします。',
+      pts: ['対象のPCはWindows。Edge／Chromeで、1600×900を基準に全画面へ合わせます。', '画面IDは SCR-01〜08（基本設計書 BD-05 と同じ）。', '本書の画面例はすべて架空のデータです。'],
+      trace: [['req', 'r-nfr', 'REQ 13 非機能（画面・操作性）'], ['bd', 'b-scr', 'BD-05 画面構成'], ['dd', 'd-intro', 'DD-01 実装構成']],
+      body: function () {
+        var P = [['layout', 'スクロールさせない', '1画面に1つの目的。収まらない情報は章・タブ・右パネルに分け、縦スクロールを作らない。', 'var(--pri)'], ['flag', '判定は常に右に', '要対策／注意／良好と理由を、どの画面でも右パネルの同じ位置に出す。', 'var(--red)'], ['eye', '色だけに頼らない', '状態は色＋文字＋記号（点線・アイコン）で示す。色覚の違いや印刷でも読める。', 'var(--teal)'], ['move', '動きには意味を', '状態が変わった・注意してほしい・つながっている、の3つのときだけ動かす。', 'var(--vio)'], ['user', 'AIと人を見分ける', 'AIの推定は橙、人の確認・承認は紫。誰が決めたかが一目で分かる。', 'var(--amb)']];
+        return '<div class="g g5" style="flex:0 0 auto">' + P.map(function (p, i) { return H.card({ c: p[3], cls: 'acc', x: ['原則 ' + (i + 1) + '：' + p[1], p[2]], body: '<div style="display:flex;flex-direction:column;gap:6px"><span class="ico float" style="width:42px;height:42px;animation-delay:' + (i * 0.35) + 's">' + ic(p[0], 'lg') + '</span><span class="mono sub">PRINCIPLE ' + (i + 1) + '</span><b style="font-size:13.5px">' + p[1] + '</b><p style="font-size:11.5px">' + p[2] + '</p></div>' }); }).join('') + '</div>' +
+          '<div class="row" style="flex:1 1 auto">' +
+          '<div class="card st" style="flex:1 1 0"><h3>' + ic('users') + '主な利用者と使う場面</h3>' + H.tbl(['利用者', '場面', 'よく見る画面'], [['現場担当', '取り込み・AI確認・出来形の起票', 'SCR-01・04'], ['現場代理人・監理技術者', '朝に判定と承認待ちを確認、対策を決める', 'SCR-03・04・05'], ['工務・原価', '予算の按分、原価の取り込み', 'SCR-06・03'], ['経営・閲覧者', '着地見込みと判定を見る', 'SCR-03']], { w: ['30%', '46%', '24%'], sm: 1 }) + '</div>' +
+          '<div class="card st" style="flex:1 1 0"><h3>' + ic('monitor') + '前提とする表示環境</h3>' + H.tbl(['項目', '内容'], [['OS・ブラウザ', 'Windows 11 · Microsoft Edge／Google Chrome 最新'], ['基準サイズ', '1600×900（論理）。全画面へ拡大縮小'], ['最小', '1280×720 で操作できること'], ['文字', 'Yu Gothic UI → Meiryo（Windows標準）'], ['入力', 'マウス・キーボード（← → で月・章を移動）']], { w: ['30%', '70%'], sm: 1 }) + '</div></div>';
+      } },
+    /* 02 */
+    { id: 'u-layout', grp: '方針', icon: 'layout', title: '画面レイアウト — 3カラム・全画面・スクロールなし', steps: [],
+      lead: '左メニュー（232px）・中央（可変）・右パネル（360px、固定）の3カラムと、上部バー（60px）で構成します。<b>1600×900の論理座標で作り、ウィンドウに合わせて拡大縮小</b>し、余った縦横はレイアウトを広げて埋めます。',
+      pts: ['倍率 s = min(幅÷1600, 高さ÷900)。論理サイズを「幅÷s × 高さ÷s」に広げて全画面を埋めます。', '中央の各画面は flex で高さを分け合い、はみ出しは作りません。', '右パネルはどの画面でも同じ構成。位置を覚えてもらうためです。'],
+      trace: [['req', 'r-nfr', 'REQ-N-05 画面'], ['bd', 'b-nfr', 'BD-15 非機能設計'], ['bd', 'b-scr', 'BD-05 画面の骨格']],
+      body: function () {
+        return '<div class="row" style="flex:1 1 auto">' +
+          '<div class="col" style="flex:1.4 1 0">' + WF([[0, 0, 14.5, 100, '左メニュー<br>232px', 'h', 1], [14.5, 0, 85.5, 6.7, '上部バー 60px', 'h', 2], [16, 10, 59, 87, '中央（可変）<br>画面ごとの内容 SCR-01〜08<br>padding 16 / 18', 'a', 3], [77.5, 6.7, 22.5, 93.3, '右パネル 360px<br>（固定）', 'r', 4]], '100%') + '</div>' +
+          '<div class="col" style="flex:1 1 0">' +
+          '<div class="card st"><h3>' + ic('list') + '各部の役割</h3>' + LEG(['ロゴ・現場切替・8画面のメニュー・オフライン表示・HTML保存・利用者', '現場名・画面名・架空データ表示・基準日・基準線/モデル版・時計・再計算・通知', '画面の内容。カード・表・ビューアを flex で配置', '判定・CPI/SPIゲージ・標準EAC/TCPI・選択中の施工区分（承認/却下）・最近の動き']) + '</div>' +
+          H.code('<span class="c">// 全画面に合わせる（余白を作らない）</span>\n<span class="k2">function</span> fit() {\n  <span class="k2">const</span> W = innerWidth, H = innerHeight;\n  <span class="k2">const</span> s = Math.min(W / <span class="n">1600</span>, H / <span class="n">900</span>);\n  stage.style.width  = (W / s) + <span class="s">\'px\'</span>;\n  stage.style.height = (H / s) + <span class="s">\'px\'</span>;\n  stage.style.transform = <span class="s">`scale(${s})`</span>;\n}\naddEventListener(<span class="s">\'resize\'</span>, fit); fit();') +
+          '<div class="card st"><h3>' + ic('monitor') + '画面サイズごとの見え方</h3>' + H.tbl(['ウィンドウ', '倍率', '広がる方向'], [['1600×900', '1.00', 'そのまま'], ['1920×1080', '1.20', 'そのまま（拡大）'], ['1280×1024', '0.80', '縦に広がる'], ['2560×1080', '1.20', '横に広がる']], { w: ['36%', '24%', '40%'], sm: 1, cl: ['m', 'm', 0] }) + '</div></div></div>';
+      } },
+    /* 03 */
+    { id: 'u-token', grp: '見た目', icon: 'palette', title: 'デザイントークン — 色・文字・余白', steps: [],
+      lead: '色・文字・余白は<b>CSS変数（トークン）</b>で定義し、画面で直接の値を使いません。淡い青の地に、主色の青（#2B78C5）と意味を持つ5色を重ねます。',
+      pts: ['意味の色は5つ：青＝主・完了、橙＝注意・AI、紫＝人・版、緑＝良好、赤＝要対策。', '文字は Windows 標準の Yu Gothic UI。数字は等幅（Cascadia Mono／Consolas）。', '角丸は大きいほど外側（カード12・ボタン8・タグ4）。'],
+      trace: [['ui', 'u-state', 'UI-04 状態と色の意味'], ['ui', 'u-comp', 'UI-14 部品カタログ'], ['dd', 'd-intro', 'DD-01 実装構成']],
+      body: function () {
+        var C = [['--bg', '#EAF3FB', '地'], ['--s2', '#FFFFFF', 'カード'], ['--ln', '#D2E3F1', '線'], ['--tx', '#12304A', '文字'], ['--mu', '#557087', '補足'], ['--pri', '#2B78C5', '主・完了'], ['--amb', '#C97A00', '注意・AI'], ['--vio', '#6A4FC8', '人・版'], ['--grn', '#1F9D63', '良好'], ['--red', '#C2362A', '要対策'], ['--teal', '#0F7F8F', '計算・基盤'], ['--sky', '#8EC3E6', '水面']];
+        return '<div class="card st" style="flex:0 0 auto"><h3>' + ic('palette') + '色（クリックで用途）</h3><div class="g g6">' + C.map(function (c, i) { return '<div class="swc" data-dt="' + c[0] + '（' + c[1] + '）" data-dd="用途：' + c[2] + '。画面では var(' + c[0] + ') で参照し、直接の値は書かない。"><i class="st" style="background:' + c[1] + ';animation-delay:' + (0.05 * i) + 's"></i><b class="mono">' + c[0] + '</b><span class="mono sub">' + c[1] + ' · ' + c[2] + '</span></div>'; }).join('') + '</div></div>' +
+          '<div class="row" style="flex:1 1 auto">' +
+          '<div class="card st" style="flex:1.1 1 0"><h3>' + ic('type') + '文字の大きさ</h3>' + [['画面名・章題', 21, 700], ['見出し（大）', 17, 700], ['カード見出し', 14, 700], ['本文', 13, 400], ['表・補足', 12, 400], ['ラベル・注記', 11, 400]].map(function (t) { return '<div style="display:grid;grid-template-columns:110px 50px minmax(0,1fr);gap:8px;align-items:baseline;padding:3px 0;border-bottom:1px solid #E4EEF6"><span class="sub">' + t[0] + '</span><span class="mono sub">' + t[1] + 'px</span><span style="font-size:' + t[1] + 'px;font-weight:' + t[2] + ';white-space:nowrap;overflow:hidden">着地見込み 7.65億</span></div>'; }).join('') + '<div class="sub" style="margin-top:6px">数字：<span class="mono" style="font-size:13px;color:var(--tx)">CPI 0.89 · SPI 0.80 · 2026-09-30</span>（等幅）</div></div>' +
+          '<div class="col" style="flex:1 1 0">' +
+          '<div class="card st"><h3>' + ic('ruler') + '余白・角丸・影</h3>' + H.tbl(['トークン', '値', '使う所'], [['余白', '4 / 8 / 10 / 12 / 16 / 18', 'カード間10、画面の内側16/18'], ['角丸', '4 / 6 / 8 / 10 / 12', 'タグ4・ボタン8・カード12'], ['影', '0 1px 2px / 0 4px 14px', 'カード・ゲージ'], ['線', '1px #D2E3F1', '区切り・表']], { w: ['20%', '40%', '40%'], sm: 1 }) + '</div>' +
+          '<div class="card st"><h3>' + ic('eye') + '見え方の確認</h3><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="padding:8px 12px;border-radius:8px;background:#2B78C5;color:#fff;font-weight:700">主ボタン</span><span style="padding:8px 12px;border-radius:8px;background:#FFF3F1;color:#C2362A;border:1px solid #F6D5D0;font-weight:700">要対策</span><span style="padding:8px 12px;border-radius:8px;background:#FBE2BC;color:#8F5500;font-weight:700">承認待ち</span><span style="padding:8px 12px;border-radius:8px;background:#D7F2E4;color:#167A4C;font-weight:700">良好</span></div><div class="sub" style="margin-top:8px">すべて文字と背景のコントラスト 4.5:1 以上</div></div></div></div>';
+      } },
+    /* 04 */
+    { id: 'u-state', grp: '見た目', icon: 'eye', title: '状態と色の意味', steps: [3, 4, 5, 6, 7],
+      lead: '同じ色は<b>どの画面でも同じ意味</b>にします。3D・4D・表・ガントで共通の5つの施工状態、5Dの原価効率、判定、確信度、CDEの状態を定義します。',
+      pts: ['未施工は塗らずに点線。色のない状態も形で分かるようにします。', '4Dの「計画（予測）」は灰青。実績と予測を混同させないためです。', '確信度の色は帯と一致（85%以上＝緑、50〜85%＝橙、50%未満＝赤）。'],
+      trace: [['dd', 'd-judge', 'DD-10 判定と確からしさ'], ['bd', 'b-judge', 'BD-11 判定方式'], ['ui', 'u-token', 'UI-03 デザイントークン']],
+      body: function () {
+        var sw = function (f, s, d) { return '<span class="sw" style="width:26px;height:16px;border-radius:4px;background:' + f + ';border:1.5px ' + (d ? 'dashed' : 'solid') + ' ' + s + '"></span>'; };
+        return '<div class="row" style="flex:1 1 auto">' +
+          '<div class="col" style="flex:1 1 0">' +
+          '<div class="card st"><h3>' + ic('cube') + '施工状態（3D・4D・ガント・表）</h3>' + H.tbl(['見本', '状態', '意味'], [[sw('#B4D7F0', '#1F7DC0'), '<b>完了</b>', '承認済み（EV 100%）'], [sw('#F0DDC0', '#B57A22'), '<b>施工中</b>', '承認済みの出来形まで塗る'], [sw('#FBE2BC', '#C97A00'), '<b>承認待ち</b>', '起票済み・未承認'], [sw('#E3EAF1', '#8FA4B8'), '<b>計画（予測）</b>', '4Dで基準日より後'], [sw('transparent', '#A3B7C8', 1), '<b>未施工</b>', '点線のみ']], { w: ['18%', '28%', '54%'], sm: 1 }) + '</div>' +
+          '<div class="card st"><h3>' + ic('coins') + '5D（工種の原価効率）</h3>' + H.tbl(['見本', '区分', '条件'], [[sw('#F1B6AE', '#E0594C'), '<b>超過</b>', '工種CPI 0.95未満'], [sw('#FBE2BC', '#C97A00'), '<b>注意</b>', '0.95〜1.00'], [sw('#CDEBD9', '#1F9D63'), '<b>良好</b>', '1.00以上']], { w: ['18%', '28%', '54%'], sm: 1 }) + '</div></div>' +
+          '<div class="col" style="flex:1 1 0">' +
+          '<div class="card st"><h3>' + ic('flag') + '判定（右パネル）</h3><div class="g g3">' + [['要対策', '#FFF3F1', '#C2362A', 'alert', '赤い枠が点滅'], ['注意', '#FFF8EC', '#C97A00', 'eye', '橙の枠'], ['良好', '#F2FBF6', '#1F9D63', 'checkc', '緑・動きなし']].map(function (j) { return '<div style="border-radius:10px;padding:9px;background:' + j[1] + ';border:1px solid ' + j[2] + '40" data-dt="判定：' + j[0] + '" data-dd="表示：' + j[4] + '。理由（どの指標が閾値を外れたか）を箇条書きで添える。"><div style="display:flex;align-items:center;gap:6px;color:' + j[2] + ';font-weight:700;font-size:15px"><span class="dot" style="background:' + j[2] + '"></span>' + j[0] + '</div><div class="sub" style="margin-top:4px">' + j[4] + '</div></div>'; }).join('') + '</div></div>' +
+          '<div class="card st"><h3>' + ic('gauge') + '確信度・AIと人</h3>' + H.tbl(['見本', '意味'], [['<span class="ph1">85%以上</span>', 'まとめて確定できる'], ['<span class="pri s">50〜85%</span>', '選択肢で確認'], ['<span class="pri m">50%未満</span>', '理由の入力が必須'], ['<span class="k ai">' + ic('spark', 'xs') + 'AI</span>', 'AIの推定（橙）'], ['<span class="k hum">' + ic('user', 'xs') + '担当者</span>', '人の確認・承認（紫）']], { w: ['34%', '66%'], sm: 1 }) + '</div>' +
+          '<div class="card st"><h3>' + ic('archive') + 'CDE・確からしさ</h3><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="tag">作業中</span><span class="tag dc">共有</span><span class="ph1">公開</span><span class="tag" style="color:var(--vio2)">保管</span><span style="width:12px"></span><span class="ph1">確定値</span><span class="pri s">推定を含む</span><span class="pri m">参考値</span></div></div></div></div>';
+      } },
+    /* 05 */
+    { id: 'u-icon', grp: '見た目', icon: 'star', title: 'アイコン体系', steps: [],
+      lead: 'アイコンは<b>線画（stroke 1.7px・角は丸）</b>の1系統だけを使い、SVGスプライトで同梱します。同じ意味には必ず同じアイコンを使い、文字ラベルを必ず添えます。',
+      pts: ['大きさは 12・14・18・22px の4段階。ボタン内は14px、見出しは18px。', 'アイコンだけのボタンには aria-label を付けます。', '外部のアイコン配信は使いません（オフライン）。'],
+      trace: [['ui', 'u-motion', 'UI-06 動き'], ['ui', 'u-comp', 'UI-14 部品カタログ'], ['dd', 'd-intro', 'DD-01 ファイルの中身']],
+      body: function () {
+        var I = [['upload', '取り込み'], ['spark', 'AI推定'], ['cube', '3D・モデル'], ['user', '担当者'], ['cal', '4D・工程'], ['coins', '5D・予算'], ['gauge', '指標'], ['grid', 'ダッシュボード'], ['checkc', '確定・承認'], ['x', '却下'], ['alert', '注意・エラー'], ['flag', '判定・目標'], ['wrench', '対策'], ['branch', '版・基準線'], ['link', '紐づけ'], ['shield', '監査'], ['hash', '施工区分ID'], ['layers', 'レイヤ'], ['file', '図面・文書'], ['video', '動画'], ['download', '保存'], ['refresh', '再計算'], ['eye', '表示・確認'], ['offline', 'オフライン'], ['water', '河川・港湾'], ['mountain', '造成'], ['road', '道路'], ['anchor', '海岸'], ['calc', '計算'], ['archive', '保管'], ['clock', '時刻・推移'], ['bell', '通知']];
+        return '<div class="card st" style="flex:1 1 auto"><h3>' + ic('star') + 'アイコン一覧（32）<span class="r">ホバーで動きを確認</span></h3><div class="icg">' + I.map(function (t, i) { return '<div class="st" data-dt="アイコン：' + t[1] + '" data-dd="symbol id=&quot;i-' + t[0] + '&quot;。用途：' + t[1] + '。同じ意味の所では必ずこのアイコンを使う。" style="animation-delay:' + (0.03 * i) + 's"><svg class="i lg"><use href="#i-' + t[0] + '"/></svg><span>' + t[1] + '</span><span class="mono" style="font-size:9.5px;color:var(--dim)">' + t[0] + '</span></div>'; }).join('') + '</div></div>' +
+          '<div class="g g4" style="flex:0 0 auto">' + [['xs', 12, '表の中・タグ'], ['sm', 14, 'ボタン・メニュー'], ['', 18, '見出し・カード'], ['lg', 22, 'ステップ・ビューア']].map(function (s) { return H.card({ body: '<div style="display:flex;align-items:center;gap:12px"><span style="color:var(--dc)">' + ic('cube', s[0]) + '</span><div><b class="mono">' + s[1] + 'px</b><div class="sub">' + s[2] + '</div></div></div>' }); }).join('') + '</div>';
+      } },
+    /* 06 */
+    { id: 'u-motion', grp: '見た目', icon: 'move', title: '動き — 意味のあるアニメーション', steps: [5, 7],
+      lead: '動きは「状態が変わった」「注意してほしい」「つながっている」の<b>3つの目的</b>に限ります。時間は0.3〜1.4秒、終わりは減速（ease-out）。OSの「視覚効果を減らす」設定では止めます。',
+      pts: ['数値は0から数え上げ、変化を印象づけます（1.0〜1.1秒）。', '要対策の判定だけ枠を点滅させます。注意・良好は点滅させません。', 'prefers-reduced-motion のときは全アニメーションを無効にします。'],
+      trace: [['ui', 'u-comp', 'UI-14 部品カタログ'], ['req', 'r-nfr', 'REQ-N-07 アクセシビリティ'], ['dd', 'd-4d', 'DD-07 4D再生']],
+      body: function () {
+        var A = [['rise', '画面に入る', '下から14pxせり上がる', '0.55s', '状態変化', '<div style="width:40px;height:26px;border-radius:6px;background:#B4D7F0;animation:rise 1.6s cubic-bezier(.2,.8,.2,1) infinite"></div>'], ['countUp', '数値の更新', '0→値まで数え上げ', '1.1s', '状態変化', '<b class="mono" style="font-size:18px;color:var(--dc)"><span data-count="0.89">0</span></b>'], ['bar grow', 'バーの伸び', '幅0→値', '1.2s', '状態変化', '<div class="bar" style="width:70px"><i data-w="72"></i></div>'], ['pulse', '承認待ち・要対策', '拡大縮小を繰り返す', '1.6〜2s', '注意', '<span class="dot" style="background:#C2362A;width:12px;height:12px"></span>'], ['alarm', '要対策の枠', '赤い枠が明滅', '2.4s', '注意', '<div style="width:50px;height:26px;border-radius:6px;border:2px solid #C2362A" class="blink"></div>'], ['flow dash', 'つながり', '点線が流れる', '1.2s', 'つながり', '<svg width="70" height="16"><path d="M2 8 H68" stroke="#2B78C5" stroke-width="2.5" class="flowln"/></svg>'], ['draw', '線グラフ', '線を描き足す', '1.6s', '状態変化', '<svg width="70" height="26"><path d="M2 24 L20 16 L36 18 L52 8 L68 4" stroke="#1F7DC0" stroke-width="2.4" fill="none" pathLength="1" class="dl"/></svg>'], ['4D 再生', '月を進める', '1.2秒ごとに次の月', '1.2s/月', '状態変化', '<span class="tag dc">' + ic('play', 'xs') + '9月 → 10月</span>']];
+        return '<div class="card st" style="flex:1 1 auto">' + H.tbl(['名前', '使う所', '動き', '時間', '目的', '見本'], A.map(function (a) { return ['<b class="mono">' + a[0] + '</b>', a[1], a[2], '<span class="mono">' + a[3] + '</span>', '<span class="tag ' + (a[4] === '注意' ? 'amb' : a[4] === 'つながり' ? 'dc' : '') + '">' + a[4] + '</span>', a[5]]; }), { w: ['13%', '18%', '22%', '11%', '13%', '23%'], sm: 1 }) + '</div>' +
+          '<div class="row" style="flex:0 0 auto">' + H.call('<b>止める条件</b>：<code>@media (prefers-reduced-motion: reduce)</code> で animation・transition を none に。数え上げは最終値を即表示、4Dの自動再生は開始しない。', 'warn', 'pause') + H.call('<b>入れない動き</b>：意味のない点滅・回転・視差、3秒を超える演出、文字を読ませない速さの切替。', 'ng', 'x') + '</div>';
+      } },
+    /* 07 */
+    { id: 'u-list', grp: '画面', icon: 'grid', title: '画面一覧と画面遷移', steps: [1, 2, 3, 4, 5, 6, 7],
+      lead: '8画面は左メニューからいつでも行き来できます。加えて、<b>流れに沿った移動</b>（ワークフローの最後からダッシュボードへ、右パネルから出来形確定へ など）を用意します。',
+      pts: ['どの画面でも右パネルから承認・却下ができます。', '現場の切替は画面を変えずに中身だけ入れ替えます。', '画面の状態（選択中の区分・月・タブ）は現場ごとに覚えておきます。'],
+      trace: [['bd', 'b-scr', 'BD-05 画面構成'], ['req', 'r-flow', 'REQ 05 業務の流れ'], ['ui', 'u-right', 'UI-13 右パネル']],
+      body: function () {
+        var N = { wf: [95, 110, 'SCR-01', 'ワークフロー', 'spark'], tw: [350, 110, 'SCR-02', 'ツイン', 'cube'], da: [605, 110, 'SCR-03', 'ダッシュボード', 'grid'], pr: [350, 310, 'SCR-04', '出来形確定', 'checkc'], ac: [605, 310, 'SCR-05', '対策・再BL', 'wrench'], lk: [95, 310, 'SCR-06', '紐づけ', 'link'], au: [350, 510, 'SCR-07', '監査ログ', 'shield'], ev: [605, 510, 'SCR-08', '変遷', 'pulse'], rp: [95, 510, '右パネル', '判定・承認', 'flag'] };
+        var E = [['wf', 'tw', 'モデル確認'], ['wf', 'da', '基準線作成後', -70], ['wf', 'lk', '按分を直す'], ['tw', 'pr', '区分を選んで起票'], ['da', 'ac', '要対策から対策へ'], ['pr', 'au', '経緯を見る'], ['rp', 'pr', '承認・却下'], ['ac', 'da', '有効化後に確認'], ['ev', 'tw', '工種を切替']];
+        var s = '<svg class="dg" viewBox="0 0 700 580" style="width:100%;height:100%"><defs><marker id="ua" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8z" fill="#C97A00"/></marker></defs>';
+        E.forEach(function (e) { var a = N[e[0]], b = N[e[1]], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, cy = e[3] ? a[1] + e[3] * 2 : my; s += '<path d="M' + a[0] + ' ' + (a[1] + (e[3] ? -26 : 0)) + ' Q' + mx + ' ' + cy + ' ' + b[0] + ' ' + (b[1] + (e[3] ? -26 : 0)) + '" fill="none" stroke="#C97A00" stroke-width="1.6" class="flowln" marker-end="url(#ua)"/><text x="' + ((a[0] + b[0]) / 2) + '" y="' + (e[3] ? a[1] + e[3] - 4 : my - 6) + '" text-anchor="middle" font-size="13" fill="#8F5500" paint-order="stroke" stroke="#fff" stroke-width="3">' + e[2] + '</text>'; });
+        Object.keys(N).forEach(function (k) { var n = N[k]; s += '<g class="st" data-dt="' + n[2] + ' ' + n[3] + '" data-dd="詳しくは各画面の章を参照。"><rect x="' + (n[0] - 70) + '" y="' + (n[1] - 26) + '" width="140" height="52" rx="12" fill="' + (k === 'rp' ? '#FFF3F1' : '#fff') + '" stroke="' + (k === 'rp' ? '#C2362A' : '#C97A00') + '" stroke-width="1.8"/><text x="' + n[0] + '" y="' + (n[1] - 4) + '" text-anchor="middle" font-size="12" class="mono" fill="#8F5500">' + n[2] + '</text><text x="' + n[0] + '" y="' + (n[1] + 16) + '" text-anchor="middle" font-size="15.5" font-weight="700" fill="#12304A">' + n[3] + '</text></g>'; });
+        return '<div class="row" style="flex:1 1 auto">' +
+          '<div class="card st" style="flex:1.7 1 0;display:flex;flex-direction:column"><h3>' + ic('branch') + '主な遷移（左メニューからは常に全画面へ移動可）</h3><div style="flex:1 1 auto;min-height:0">' + s + '</svg></div></div>' +
+          '<div class="card st" style="flex:1 1 0"><h3>' + ic('list') + '画面一覧</h3>' + H.tbl(['ID', '画面', '章'], [['SCR-01', '5D化ワークフロー', 'UI-08'], ['SCR-02', 'ツイン・ビューア', 'UI-09'], ['SCR-03', 'ダッシュボード', 'UI-10'], ['SCR-04', '出来形・完了確定', 'UI-11'], ['SCR-05', '対策・再ベースライン', 'UI-11'], ['SCR-06', '数量・予算の紐づけ', 'UI-12'], ['SCR-07', '監査ログ', 'UI-12'], ['SCR-08', 'ビューアの変遷', '—'], ['共通', '右パネル・上部バー・左メニュー', 'UI-13']].map(function (r) { return ['<span class="rid u">' + r[0] + '</span>', '<b>' + r[1] + '</b>', '<span class="mono sub">' + r[2] + '</span>']; }), { w: ['24%', '56%', '20%'], sm: 1 }) + '</div></div>';
+      } },
+    /* 08 */
+    { id: 'u-wf', grp: '画面', icon: 'spark', title: 'SCR-01　5D化ワークフロー', steps: [1, 2, 3, 4, 5, 6],
+      lead: '上に<b>6つのステップ</b>、下に「主エリア＋補助エリア」を置きます。終わったステップは緑のチェック、まだ進めないステップは押せない表示にします。',
+      pts: ['ステップは順に開放（次へ進むと次が押せる）。戻って見直すのは自由です。', '確認（ステップ4）の確定ボタンは、要確認が全部済むまで押せません。', '各ステップの終わりに「次へ」を右下の同じ位置に置きます。'],
+      trace: [['req', 'r-fin', 'REQ 06 取り込み・AI'], ['bd', 'b-flow', 'BD-04 処理方式'], ['dd', 'd-est', 'DD-05 推定エンジン']],
+      body: function () {
+        return '<div class="row" style="flex:1 1 auto">' +
+          '<div class="col" style="flex:1.35 1 0">' + WF([[1, 2, 15.5, 11, '1 取り込み ✓', 'g', 1], [17.5, 2, 15.5, 11, '2 AI ✓', 'g'], [34, 2, 15.5, 11, '3 3D下書き', 'a'], [50.5, 2, 15.5, 11, '4 確認', 'd'], [67, 2, 15.5, 11, '5 4D化', 'd'], [83.5, 2, 15.5, 11, '6 5D化', 'd'], [1, 17, 62, 81, '主エリア<br>（表・3D・確認カード）', 'h', 2], [65, 17, 34, 38, '補助：結果・件数', '', 3], [65, 58, 34, 22, '注意・説明', 'r', 4], [65, 83, 34, 15, '次へ →', 'a', 5]], '360px') +
+          '<div class="card st"><h3>' + ic('list') + '配置の説明</h3>' + LEG(['ステップ：番号・名前・一言。現在＝青枠、済み＝緑チェック、未開放＝半透明', '主エリア：そのステップの作業（ファイル一覧・推定表・3D・確認カード・4D・按分表）', '補助エリア：件数・結果・形式ごとの読み方など', '注意：下書きであること、スキャンPDFは参考扱い などを常に表示', '次へ：右下に固定。条件を満たすまで無効']) + '</div></div>' +
+          '<div class="card st" style="flex:1 1 0"><h3>' + ic('grid') + 'ステップごとの主エリア</h3>' + H.tbl(['ステップ', '主エリア', '主な操作'], [['1 取り込み', 'ファイル一覧（形式・扱い・進み具合）', '取り込みを開始'], ['2 AI', '推定表（種類・対象・案・根拠・確信度）', 'AIで下ごしらえを実行'], ['3 3D下書き', '3D（材料色）＋要確認の工種を点線', '次へ'], ['4 確認', '確認カード（AI案・根拠・選択肢）', '選ぶ → 確定（M2）'], ['5 4D化', '4D再生・月の切替', 'WebM/MP4・SVG保存'], ['6 5D化', '工種×予算科目×区分の表・月別PV', '基準線を作成して有効化']], { w: ['22%', '48%', '30%'], sm: 1 }) +
+          '<div style="margin-top:10px">' + H.call('確認カードの選択肢は「AI案」に小さく <b>AI案</b> と添え、選んだものは青で強調。確定済みのカードは緑の地に「確認済み · owner」。', '', 'user') + '</div></div></div>';
+      } },
+    /* 09 */
+    { id: 'u-twin', grp: '画面', icon: 'cube', title: 'SCR-02　ツイン・ビューア（2D／3D／4D／5D）', steps: [3, 5, 6, 7],
+      lead: '右上の<b>次元タブ（2D・3D・4D・5D）</b>で中身を切り替えます。左上には「重なっている情報」（形状・立体・時間・費用）を、選んだ次元まで点灯させます。',
+      pts: ['3Dのモデルは右のプロパティ表示と重ならないよう、描画領域を左に寄せます。', '4Dは工程表（ガント）と月のボタンを下に置き、列をそろえます。', '5Dは工種別の差異（CV）を右に、累計のS字を下に置きます。'],
+      trace: [['bd', 'b-4d', 'BD-09 4D方式'], ['bd', 'b-model', 'BD-08 3D・施工区分'], ['dd', 'd-geo', 'DD-06 3D生成']],
+      body: function () {
+        var mini = function (t, items, legend) { return '<div class="card st" style="padding:9px 10px"><h3 style="margin-bottom:6px">' + t + '</h3>' + WF(items, '205px') + '<div class="sub" style="margin-top:6px;line-height:1.5">' + legend + '</div></div>'; };
+        return '<div class="g g2" style="flex:1 1 auto">' +
+          mini(ic('file') + '2D 図面', [[0, 0, 100, 13, '2D · 図面ビューア · 平面図', 'h'], [0, 13, 76, 74, '平面図／横断図／縦断図', ''], [76, 13, 24, 74, 'レイヤー（工種）<br>凡例', 'h'], [0, 87, 100, 13, '平面図 | 標準横断図 | 縦断図', 'h']], '平面図は施工区分を状態色で塗り、クリックで選択。横断図は標高（TP/DL）と工種名を引出線で表示。') +
+          mini(ic('cube') + '3D CIMモデル', [[0, 0, 100, 13, '3D · CIMモデル · IFC 4.3相当', 'h'], [0, 13, 22, 87, 'モデル<br>ツリー', 'h'], [22, 13, 54, 87, '3D（施工状態で着色）', 'a'], [77, 16, 22, 50, 'プロパティ', 'r'], [24, 85, 50, 12, 'チップ：押し出し・紐づけ率・版', '']], 'ツリー・3D・平面図のどこで選んでも同じ区分が選ばれ、右パネルに出る。') +
+          mini(ic('cal') + '4D 工程', [[0, 0, 100, 13, '4D · 表示中 2026年9月末 実績 ◀ ▶ ▷', 'h'], [0, 13, 70, 50, '3D（月の状態）', 'a'], [2, 16, 18, 26, '凡例', ''], [71, 16, 28, 26, 'PV/EV 累計', ''], [0, 63, 100, 12, '4月 … 9月 … 3月（月ボタン）', 'h'], [0, 75, 100, 25, 'ガント（点線＝計画・塗り＝出来形）', '']], '月ボタンとガントの列は同じ幅に合わせる（左に工種名の幅を確保）。再生は1.2秒/月。') +
+          mini(ic('coins') + '5D コスト', [[0, 0, 100, 13, '5D · 着色：工種CPI', 'h'], [0, 13, 70, 57, '3D（原価効率で着色）', 'a'], [2, 50, 22, 18, '凡例', ''], [70, 13, 30, 57, '工種別の差異（CV）', 'h'], [0, 70, 100, 30, '累計 PV・EV・AC と EAC 3種（S字）', '']], '差異の棒は負を左・赤、正を右・緑。S字は基準日に縦線、以降を灰色の地にする。') + '</div>';
+      } },
+    /* 10 */
+    { id: 'u-dash', grp: '画面', icon: 'grid', title: 'SCR-03　ダッシュボード', steps: [7],
+      lead: '<b>上にKPI 5枚、真ん中に推移と着地、下に工種別の表とACの内訳</b>。左上から右下へ「今どうか → どうなるか → どこが原因か」の順に読めるように並べます。',
+      pts: ['KPIの数字は数え上げ、横に小さな推移線（スパークライン）を付けます。', '推移グラフは保存したスナップショットだけで描きます（DD-12）。', 'ACの内訳に推定の比率を出し、参考値の条件を書いておきます。'],
+      trace: [['req', 'r-fop', 'REQ 10 EVM・判定'], ['dd', 'd-snap', 'DD-12 スナップショット'], ['bd', 'b-evm', 'BD-10 EVM計算方式']],
+      body: function () {
+        return '<div class="row" style="flex:1 1 auto">' +
+          '<div class="col" style="flex:1.4 1 0">' + WF([[1, 2, 18.6, 15, 'EV 出来高', 'a', 1], [20.8, 2, 18.6, 15, 'AC 原価', ''], [40.6, 2, 18.6, 15, 'PV 計画', ''], [60.4, 2, 18.6, 15, 'CV 原価差異', 'r'], [80.2, 2, 18.8, 15, 'SV 進捗差異', 'r'], [1, 20, 61, 42, 'PV・EV・AC の推移（S字）＋ EAC 3種', 'h', 2], [63, 20, 36, 42, '着地見込み（楽観・標準・悲観）＋ BAC線・VAC', '', 3], [1, 65, 61, 33, '工種別の予算・EV・AC・差異・進捗・EV規則', '', 4], [63, 65, 36, 33, 'ACの内訳（実績・コミット・労務推定）・紐づけ率', '', 5]], '100%') + '</div>' +
+          '<div class="col" style="flex:1 1 0">' +
+          '<div class="card st"><h3>' + ic('list') + '配置の説明</h3>' + LEG(['KPI 5枚：値（億円・小数2桁）、補足、スパークライン。差異は負を赤', '推移：基準日の縦線、以降は灰色の地。PV（灰）・EV（青）・AC（橙）', '着地：3つの棒とBACの縦点線。VACを下に', '工種別の表：差異の負は赤、進捗はバー。共通費と合計の行', 'ACの内訳：ドーナツと3項目、推定の比率と参考値の条件']) + '</div>' +
+          '<div class="card st"><h3>' + ic('chart') + '読む順番</h3>' + H.flow([{ i: 'gauge', t: '今どうか', s: 'KPI', c: 'var(--pri)' }, { i: 'flag', t: 'どうなるか', s: '推移・着地', c: 'var(--amb)' }, { i: 'search', t: 'どこが原因か', s: '工種・内訳', c: 'var(--red)' }]) + '</div></div></div>';
+      } },
+    /* 11 */
+    { id: 'u-prog', grp: '画面', icon: 'checkc', title: 'SCR-04 出来形・完了確定　／　SCR-05 対策・再ベースライン', steps: [7],
+      lead: '左に<b>入力フォーム（固定幅）</b>、右にその結果（承認待ち・区分別EV／月別PV）を置く同じ型にします。入力の誤りはその場で赤枠と1文の案内を出します。',
+      pts: ['起票フォームは施工区分を選ぶと、EV規則に合わないイベントを押せなくします。', '証跡メモは必須。空のまま起票すると枠が揺れ、案内を出します。', '再ベースラインは「配り直し案を作る → v2を作成・有効化」の2段階です。'],
+      trace: [['dd', 'd-state', 'DD-11 状態遷移'], ['bd', 'b-judge', 'BD-11 再ベースライン'], ['req', 'r-fop', 'REQ 10 起票・承認・対策']],
+      body: function () {
+        return '<div class="g g2" style="flex:1 1 auto">' +
+          '<div class="col"><div class="card st" style="padding:9px 10px;flex:1 1 auto;display:flex;flex-direction:column"><h3>' + ic('checkc') + 'SCR-04 出来形・完了確定</h3>' + WF([[1, 2, 44, 96, '起票フォーム 440px<br><br>施工区分 ／ 工種・EV規則・現在EV<br>イベント（着手・完了・出来形数量）<br>確認日・数量・証跡の種類・メモ<br>写真・点群のドロップ<br><br>［起票する］', 'h', 1], [47, 2, 52, 38, '承認待ち（件数）<br>［承認］［却下］［詳細］', 'a', 2], [47, 43, 52, 55, '施工区分別の現在EV（2列・バー）', '', 3]], '100%', 'flex:1 1 auto') + '</div>' +
+          H.card({ body: LEG(['フォーム：数量比率の工種は「出来形数量」だけ押せる。0/100・50/50は「着手・完了」', '承認待ち：新しいものが上。承認すると行が右へ消え、再計算のトースト', '区分別EV：承認待ちのバーは橙']) }) + '</div>' +
+          '<div class="col"><div class="card st" style="padding:9px 10px;flex:1 1 auto;display:flex;flex-direction:column"><h3>' + ic('wrench') + 'SCR-05 対策・再ベースライン</h3>' + WF([[1, 2, 42, 96, '対策の記録 420px<br><br>原因（選択）・対策（文）<br>責任者・期限<br>決定（吸収・再BL・保留）<br>［記録する］<br><br>対策履歴', 'h', 1], [45, 2, 54, 14, '月別PV と 再ベースライン（v1 / v2 案）', 'h'], [45, 18, 54, 62, '月別の棒（v1灰・v2青）<br>9月までEV固定 → 後ろ寄せ', 'a', 2], [45, 83, 54, 15, '［配り直し案を作る］［v2 を作成・有効化］', '', 3]], '100%', 'flex:1 1 auto') + '</div>' +
+          H.card({ body: LEG(['判定バッジ（要対策など）をフォームの右上に表示', 'v2案は v1 と並べて比較。実績期間の棒は淡色', '有効化で上部バーの「基準」チップが v2 に変わり、軽く弾む']) }) + '</div></div>';
+      } },
+    /* 12 */
+    { id: 'u-link', grp: '画面', icon: 'link', title: 'SCR-06 数量・予算の紐づけ　／　SCR-07 監査ログ', steps: [6, 7],
+      lead: '紐づけは<b>科目の表 → 選んだ科目の施工区分</b>の親子で見せます。監査ログは時系列の1行1件で、種類の絞り込みとページ送りを使い、スクロールさせません。',
+      pts: ['科目の行を選ぶと、右に区分ごとの按分率（バー）とIDを表示します。', '紐づけ率はドーナツで表示し、区分外（共通費）の金額を添えます。', 'ログは1ページ14件。種類ごとに色とアイコンを固定します。'],
+      trace: [['dd', 'd-pv', 'DD-08 按分・PV'], ['dd', 'd-audit', 'DD-13 監査ログ'], ['req', 'r-fgov', 'REQ 11 記録・受け渡し']],
+      body: function () {
+        return '<div class="g g2" style="flex:1 1 auto">' +
+          '<div class="col"><div class="card st" style="padding:9px 10px;flex:1 1 auto;display:flex;flex-direction:column"><h3>' + ic('link') + 'SCR-06 数量・予算の紐づけ</h3>' + WF([[1, 2, 60, 70, '実行予算と施工区分の按分（表）<br>科目・コード・金額・数量・区分数・按分合計・状態', 'h', 1], [1, 75, 29.5, 23, '按分率の検証 ✓', 'g'], [31.5, 75, 29.5, 23, '要素ID×測点で結合', ''], [63, 2, 36, 28, '紐づけ率（ドーナツ）', 'a', 2], [63, 33, 36, 65, '選んだ科目の施工区分<br>ID・測点・数量・按分率', '', 3]], '100%', 'flex:1 1 auto') + '</div>' +
+          H.card({ body: LEG(['表：区分外（共通費）は最後の行に「対象外」', '紐づけ率：区分に結んだ予算 ÷ BAC', '区分：バーで按分率、IDは等幅']) }) + '</div>' +
+          '<div class="col"><div class="card st" style="padding:9px 10px;flex:1 1 auto;display:flex;flex-direction:column"><h3>' + ic('shield') + 'SCR-07 監査ログ</h3>' + WF([[1, 2, 98, 12, '監査ログ　［すべて｜取り込み・AI｜起票｜承認｜対策｜ベースライン］', 'h', 1], [1, 17, 98, 68, '日付 ｜ 種類アイコン ｜ 種類 ｜ 内容 ｜ 人<br>（1ページ14件・新しい順）', '', 2], [1, 88, 70, 10, '128件中 1–14件 · 1/10ページ', 'h'], [72, 88, 27, 10, '◀ ▶　［連鎖を検証］', 'a', 3]], '100%', 'flex:1 1 auto') + '</div>' +
+          H.card({ body: LEG(['絞り込み：セグメントボタン。押すと1ページ目へ', '1行1件：内容は1行で省略し、クリックで右パネルに全文', '連鎖の検証：結果をトーストと右パネルに表示']) }) + '</div></div>';
+      } },
+    /* 13 */
+    { id: 'u-right', grp: '共通', icon: 'flag', title: '右パネル・上部バー・左メニュー', steps: [7],
+      lead: '右パネルは<b>どの画面でも同じ並び</b>です。上から「判定 → ゲージ → EAC/TCPI → 選択中の施工区分 → 最近の動き」。承認はここから1クリックでできます。',
+      pts: ['判定カードは要対策なら赤い枠が明滅、注意は橙、良好は緑で動きなし。', '選択中の施工区分は、3D・平面図・表のどこで選んでも同じものを表示します。', '左上の現場カードを押すと、4現場のメニュー（判定の色つき）が開きます。'],
+      trace: [['bd', 'b-scr', 'BD-05 画面構成'], ['bd', 'b-sec', 'BD-14 二者確認'], ['ui', 'u-state', 'UI-04 状態と色']],
+      body: function () {
+        return '<div class="row" style="flex:1 1 auto">' +
+          '<div class="col" style="flex:0 0 250px">' + WF([[3, 1, 94, 19, '判定 要対策<br>理由（箇条書き）', 'r', 1], [3, 22, 45, 13, 'CPI ゲージ', '', 2], [52, 22, 45, 13, 'SPI ゲージ', ''], [3, 37, 45, 9, '標準EAC', '', 3], [52, 37, 45, 9, 'TCPI', ''], [3, 48, 94, 27, '選択中の施工区分<br>位置・工種・数量・EV<br>［承認してEV計上］［却下］', 'a', 4], [3, 77, 94, 22, '最近の動き（4件）', '', 5]], '100%') + '</div>' +
+          '<div class="col" style="flex:1 1 0">' +
+          '<div class="card st"><h3>' + ic('list') + '右パネルの各部</h3>' + LEG(['判定：レベル・継続日数・理由。理由は「SPI 0.80 が要対策閾値 0.90 未満」の形', 'ゲージ：円弧で0〜1。色は値で赤（0.90未満）・橙（0.95未満）・緑', 'EAC・TCPI：BAC超えは赤、TCPI 1.10超は赤、1.02超は橙', '施工区分：承認待ちのときだけボタンを出す。起票者と同じ人は承認不可', '最近の動き：新しい1件が右からすべり込む']) + '</div>' +
+          '<div class="g g2">' +
+          '<div class="card st"><h3>' + ic('layout') + '上部バー</h3>' + H.ul(['現場名 / 画面名（パンくず）', '架空デモデータ（橙のチップ）', '基準日・基準線/モデル版のチップ', '時計・再計算・通知（件数）']) + '</div>' +
+          '<div class="card st"><h3>' + ic('list') + '左メニュー</h3>' + H.ul(['ロゴ・製品名', '現場カード（押すと現場メニュー）', '8画面（承認待ちの件数バッジ）', 'オフライン表示・HTML保存・利用者']) + '</div></div>' +
+          '<div class="card st"><h3>' + ic('map') + '現場メニュー</h3><div style="display:flex;flex-direction:column;gap:5px">' + [['water', 'みらい川 左岸護岸改修工事', '河川護岸', '#C2362A', '要対策'], ['mountain', 'みらい台 工業用地造成工事', '造成', '#1F9D63', '良好'], ['road', '市道みらい線 道路改良工事', '道路改良', '#C97A00', '注意'], ['anchor', 'みらい港 護岸改良・航路浚渫工事', '海岸護岸・浚渫', '#C2362A', '要対策']].map(function (p) { return '<div style="display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:center;padding:4px 8px;border-radius:7px;background:var(--s1)"><span class="ico" style="width:28px;height:28px">' + ic(p[0]) + '</span><span style="font-size:12px"><b>' + p[1] + '</b> <span class="sub">' + p[2] + '</span></span><span style="font-size:11px;font-weight:700;color:' + p[3] + ';display:flex;align-items:center;gap:5px"><span class="dot" style="background:' + p[3] + '"></span>' + p[4] + '</span></div>'; }).join('') + '</div></div></div></div>';
+      } },
+    /* 14 */
+    { id: 'u-comp', grp: '共通', icon: 'box', title: '部品カタログ', steps: [],
+      lead: '画面は<b>決まった部品の組み合わせ</b>で作ります。新しい部品を増やす前に、ここにある部品で表せないかを考えます。',
+      pts: ['ボタンは「主（青）・通常（白）・危険（赤枠）」の3種類だけ。', 'タグは状態、チップは文脈（基準日・版など）に使い分けます。', '部品はすべてトークン（UI-03）で色・余白を指定します。'],
+      trace: [['ui', 'u-token', 'UI-03 デザイントークン'], ['ui', 'u-state', 'UI-04 状態と色'], ['ui', 'u-motion', 'UI-06 動き']],
+      body: function () {
+        return '<div class="g g3" style="flex:1 1 auto;align-content:stretch">' +
+          H.card({ t: 'ボタン', i: 'cursor', body: '<div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start"><span class="demo-btn pri">' + ic('check') + '承認してEV計上</span><span class="demo-btn">' + ic('refresh') + '再計算</span><span class="demo-btn ng">' + ic('x') + '却下</span></div><p style="margin-top:8px">高さ36〜44px。押すと0.97倍に縮む。無効時は不透明度0.5</p>' }) +
+          H.card({ t: 'タグ・チップ', i: 'tag', body: '<div style="display:flex;gap:6px;flex-wrap:wrap"><span class="st ok" style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;background:#D7F2E4;color:#167A4C">承認済み</span><span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;background:#C97A00;color:#fff">承認待ち</span><span class="pri m">要対策</span><span class="rule" style="font-size:10.5px;padding:1px 6px;border-radius:4px;background:var(--s3);font-family:var(--mono)">数量比率</span></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><span class="chip">' + ic('cal') + '2026-09-30 時点</span><span class="chip">' + ic('branch') + '基準 v1 · モデル M2</span><span class="chip demo">架空デモデータ</span></div>' }) +
+          H.card({ t: 'ゲージ（CPI・SPI）', i: 'gauge', body: '<div style="display:flex;gap:14px;align-items:center">' + [['CPI', 0.89, '#C2362A'], ['SPI', 0.96, '#1F9D63']].map(function (g) { return '<div style="display:flex;align-items:center;gap:8px"><svg viewBox="0 0 80 80" width="64" height="64" style="transform:rotate(-90deg)"><circle cx="40" cy="40" r="32" fill="none" stroke="#D2E3F1" stroke-width="7"/><circle cx="40" cy="40" r="32" fill="none" stroke="' + g[2] + '" stroke-width="7" stroke-linecap="round" pathLength="1" stroke-dasharray="' + g[1] + ' 1"/></svg><div><span class="sub">' + g[0] + '</span><div class="mono" style="font-size:22px;font-weight:700;color:' + g[2] + '"><span data-count="' + g[1] + '">0</span></div></div></div>'; }).join('') + '</div>' }) +
+          H.card({ t: 'ステッパー（SCR-01）', i: 'list', body: '<div style="display:flex;flex-direction:column;gap:6px">' + [['✓', '取り込み', '#D7F2E4', '#167A4C', ''], ['3', '3Dの下書き', '#2B78C5', '#fff', 'box-shadow:0 0 0 3px rgba(43,120,197,.15);border-color:#2B78C5'], ['4', '担当者の確認', '#E3EFF9', '#34536D', 'opacity:.5']].map(function (s) { return '<div style="display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:10px;border:1px solid var(--ln);background:#fff;' + s[4] + '"><span style="width:26px;height:26px;border-radius:50%;background:' + s[2] + ';color:' + s[3] + ';display:flex;align-items:center;justify-content:center;font-weight:700;font-family:var(--mono);font-size:12px">' + s[0] + '</span><b style="font-size:12.5px">' + s[1] + '</b></div>'; }).join('') + '</div>' }) +
+          H.card({ t: '確信度バー', i: 'sliders', body: [[0.97, '#1F9D63'], [0.72, '#C97A00'], [0.46, '#C2362A']].map(function (c) { return '<div style="display:grid;grid-template-columns:minmax(0,1fr) 40px;gap:8px;align-items:center;margin-bottom:8px">' + H.bar(c[0] * 100, c[1]) + '<b class="mono" style="color:' + c[1] + '">' + Math.round(c[0] * 100) + '%</b></div>'; }).join('') + '<p>帯と同じ色。50〜85%は橙、50%未満は赤</p>' }) +
+          H.card({ t: 'トースト・判定カード', i: 'msg', body: '<div class="tst" style="animation:none;box-shadow:var(--sh)">' + ic('checkc', '') + '<span>承認しました。再計算してスナップショットを保存</span></div><div style="margin-top:8px;border-radius:10px;padding:8px 10px;background:#FFF3F1;border:1px solid #F6D5D0"><div style="display:flex;align-items:center;gap:6px;color:#C2362A;font-weight:700"><span class="dot" style="background:#C2362A"></span>要対策</div><div style="font-size:11.5px;color:#7A2E25;margin-top:3px">SPI 0.80 が要対策閾値 0.90 未満</div></div><p style="margin-top:6px">トーストは下中央に2.6秒表示し、下へ消える</p>' }) + '</div>';
+      } },
+    /* 15 */
+    { id: 'u-text', grp: '共通', icon: 'type', title: '文言・数値表記・アクセシビリティ', steps: [],
+      lead: '画面の言葉は<b>短く、現場の言い方で</b>。同じものは必ず同じ言葉で呼びます。数値の桁と単位を統一し、キーボードと読み上げでも使えるようにします。',
+      pts: ['「施工区分」「出来形」「承認」など、用語表の言葉だけを使います。', '金額は億円・小数2桁、指標は小数2桁、日付は YYYY-MM-DD。', 'すべての操作はキーボードで行え、アイコンだけのボタンには名前を付けます。'],
+      trace: [['dd', 'd-err', 'DD-14 メッセージ一覧'], ['req', 'r-nfr', 'REQ-N-06・07 操作性・アクセシビリティ'], ['req', 'r-intro', 'REQ 01 本書で使う言葉']],
+      body: function () {
+        return '<div class="row" style="flex:1 1 auto">' +
+          '<div class="card st" style="flex:1 1 0"><h3>' + ic('book') + '用語（使う／使わない）</h3>' + H.tbl(['使う', '使わない'], [['施工区分', '部材・パーツ・セクション'], ['出来形・出来高（EV）', '進捗額・実績高'], ['起票・承認・却下', '申請・決裁・差戻し'], ['基準線（ベースライン）', '計画線・予定線'], ['モデル版 M2', 'バージョン2・改訂2'], ['着地見込み（EAC）', '最終予想・見込額'], ['AIの推定（案）', 'AIの判断・AIの決定']], { w: ['50%', '50%'], sm: 1 }) + '</div>' +
+          '<div class="col" style="flex:1 1 0">' +
+          '<div class="card st"><h3>' + ic('hash') + '数値と記号の表記</h3>' + H.tbl(['対象', '表記', '例'], [['金額', '億円・小数2桁', '7.65億'], ['指標', '小数2桁', 'CPI 0.89'], ['率', '整数％（按分は小数1桁）', '84% / 40.0%'], ['日付・時刻', 'YYYY-MM-DD HH:MM', '2026-09-30 09:12'], ['測点', 'No.＋番号（端数は+m）', 'No.6+10'], ['標高', '基準面＋符号＋小数2桁', 'TP+5.40 / DL−10.00'], ['負の数', '全角マイナス「−」', '−0.26']], { w: ['24%', '42%', '34%'], sm: 1 }) + '</div>' +
+          '<div class="card st"><h3>' + ic('access') + 'アクセシビリティの確認項目</h3>' + H.ul(['コントラスト 4.5:1 以上（大きい文字は 3:1）', '状態は色＋文字＋記号（点線・アイコン）', 'Tab で全操作に届く。フォーカス枠を必ず表示', '← → で月・章、Esc でメニューを閉じる', 'アイコンだけのボタンに aria-label', '動きを減らす設定で全アニメーションを止める']) + '</div></div></div>';
+      } }
+  ]
+};
+
+/* ===== 実行部（4文書共通） ===== */
+(function () {
+  'use strict';
+  var D = DOC, CH = D.chapters, me = DOCS[D.key], cur = 0, seen = {}, auto = null, autoT0 = 0, AUTO_MS = 14000;
+  var root = document.documentElement.style;
+  root.setProperty('--dc', me.c[0]); root.setProperty('--dc2', me.c[1]); root.setProperty('--dcd', me.c[2]);
+
+  /* fit：1600x900 を基準に、余白なく画面全体へ */
+  var stage = $('#stage');
+  function fit() { var W = window.innerWidth, Hh = window.innerHeight, s = Math.min(W / 1600, Hh / 900); stage.style.width = (W / s) + 'px'; stage.style.height = (Hh / s) + 'px'; stage.style.transform = 'scale(' + s + ')'; }
+  window.addEventListener('resize', fit); fit();
+
+  /* header */
+  $('#logoIc').setAttribute('href', '#i-' + me.icon);
+  $('#docName').textContent = me.n; $('#docSub').textContent = D.sub; $('#docVer').textContent = D.ver;
+  $('#crDoc').textContent = me.n + ' ' + D.ver;
+  $('#rDoc').textContent = me.n + ' ' + D.ver; $('#rId').textContent = D.id;
+  $('#navCnt').textContent = CH.length + ' 章';
+  document.title = 'Drawing-to-5D ' + me.n + ' ' + D.ver;
+
+  /* nav + pages */
+  var nav = [], lastG = null, main = $('#main');
+  CH.forEach(function (c, i) {
+    if (c.grp !== lastG) { nav.push('<div class="ngrp">' + esc(c.grp) + '</div>'); lastG = c.grp; }
+    nav.push('<button class="nv" data-i="' + i + '"><span class="no">' + pad(i + 1) + '</span>' + ic(c.icon) + '<span class="t">' + esc(c.nav || c.title.split(' — ')[0]) + '</span></button>');
+    var sec = document.createElement('section');
+    sec.className = 'page'; sec.id = c.id;
+    sec.innerHTML = '<div class="ph"><span class="pic">' + ic(c.icon, 'lg') + '</span><div><div class="k">CHAPTER ' + pad(i + 1) + ' · ' + esc(c.grp) + '</div><h2>' + c.title + '</h2></div></div>' + (c.lead ? '<p class="lead">' + c.lead + '</p>' : '') + '<div class="pb">' + c.body() + '</div>';
+    main.appendChild(sec);
+    $$('.st', sec).forEach(function (el, k) { if (!el.style.animationDelay) el.style.animationDelay = (0.06 + k * 0.045).toFixed(2) + 's'; });
+    $$('tbody tr', sec).forEach(function (tr, k) { tr.style.animationDelay = (0.15 + k * 0.035).toFixed(2) + 's'; });
+  });
+  $('#nav').innerHTML = nav.join('');
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+  /* docset */
+  $('#docset').innerHTML = ['req', 'bd', 'dd', 'ui'].map(function (k) { var d = DOCS[k]; return '<a href="' + encodeURI(d.file) + '" class="' + (k === D.key ? 'on' : '') + '" style="' + (k === D.key ? '' : 'color:' + d.c[1]) + '">' + ic(d.icon) + '<span>' + d.n + '</span></a>'; }).join('');
+  $('#steps7').innerHTML = STEPS7.map(function (s, i) { return '<div class="s7" data-s="' + (i + 1) + '"><span class="n">' + (i + 1) + '</span><span style="display:flex;align-items:center;gap:6px">' + ic(s[1], 'xs') + s[0] + '</span><span style="font-size:10px">' + s[2] + '</span></div>'; }).join('');
+
+  function countUp(rootEl) {
+    $$('[data-count]', rootEl).forEach(function (el) {
+      var to = parseFloat(el.dataset.count), dec = (el.dataset.count.split('.')[1] || '').length, t0 = null;
+      if (RM) { el.textContent = to.toFixed(dec); return; }
+      (function step(ts) { if (!t0) t0 = ts || performance.now(); var p = Math.min(1, ((ts || performance.now()) - t0) / 1000), e = 1 - Math.pow(1 - p, 3); el.textContent = (to * e).toFixed(dec); if (p < 1) requestAnimationFrame(step); })();
+    });
+  }
+  function fillBars(rootEl) {
+    $$('[data-w]', rootEl).forEach(function (el) { el.style.width = '0'; });
+    setTimeout(function () { $$('[data-w]', rootEl).forEach(function (el) { el.style.width = el.dataset.w + '%'; }); }, 60);
+  }
+  function showPts() {
+    var c = CH[cur];
+    $('#pts').style.display = ''; $('#dtl').classList.remove('on'); $('#rBack').style.display = 'none'; $('#rHdT').textContent = 'この章の要点';
+    $('#pts').innerHTML = (c.pts || []).map(function (p, i) { return '<div class="pt" style="animation-delay:' + (0.1 + i * 0.08) + 's"><span class="n">' + (i + 1) + '</span><span>' + p + '</span></div>'; }).join('');
+  }
+  function show(i, noHash) {
+    i = Math.max(0, Math.min(CH.length - 1, i)); cur = i; seen[i] = 1;
+    var c = CH[i];
+    $$('.page', main).forEach(function (p, k) { p.classList.toggle('on', k === i); });
+    $$('.nv').forEach(function (b) { var k = +b.dataset.i; b.classList.toggle('on', k === i); b.classList.toggle('seen', !!seen[k]); if (k === i) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    $('#crCh').textContent = pad(i + 1) + ' ' + c.title.replace(/<[^>]+>/g, '');
+    $('#pgc').innerHTML = pad(i + 1) + '<small> / ' + pad(CH.length) + '</small>';
+    var pct = Math.round((i + 1) / CH.length * 100);
+    $('#progTxt').textContent = pad(i + 1) + '/' + pad(CH.length); $('#progBar').style.width = pct + '%';
+    $('#rRing').style.strokeDashoffset = 138 * (1 - pct / 100); $('#rPct').textContent = pct + '%';
+    $('#rCh').textContent = 'CH ' + pad(i + 1) + ' · ' + c.grp;
+    showPts();
+    $$('.s7').forEach(function (s) { s.classList.toggle('on', (c.steps || []).indexOf(+s.dataset.s) >= 0); });
+    $('#trace').innerHTML = (c.trace || []).map(function (t) { var d = DOCS[t[0]]; return '<a href="' + encodeURI(d.file) + '#' + t[1] + '"><span class="rid ' + d.cls + '">' + d.s + '</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(t[2]) + '</span>' + ic('next', 'xs') + '</a>'; }).join('') || '<span class="sub">—</span>';
+    var pg = $$('.page', main)[i]; countUp(pg); fillBars(pg);
+    if (!noHash && history.replaceState) history.replaceState(null, '', '#' + c.id);
+    if (auto) autoT0 = performance.now();
+  }
+  $('#nav').addEventListener('click', function (e) { var b = e.target.closest('.nv'); if (b) show(+b.dataset.i); });
+  $('#bPrev').addEventListener('click', function () { show(cur - 1); });
+  $('#bNext').addEventListener('click', function () { show(cur + 1); });
+  document.addEventListener('keydown', function (e) {
+    if (e.target.closest('input,textarea,select')) return;
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') { show(cur + 1); e.preventDefault(); }
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') { show(cur - 1); e.preventDefault(); }
+    if (e.key === 'Home') show(0); if (e.key === 'End') show(CH.length - 1);
+  });
+  main.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-dt]'); if (!t) return;
+    $('#pts').style.display = 'none'; $('#rHdT').textContent = '選択した項目'; $('#rBack').style.display = '';
+    var d = $('#dtl'); d.classList.remove('on'); void d.offsetWidth; d.classList.add('on');
+    $('#dtlT').textContent = t.dataset.dt; $('#dtlD').innerHTML = esc(t.dataset.dd).replace(/\n/g, '<br>');
+  });
+  $('#rBack').addEventListener('click', showPts);
+
+  /* auto advance */
+  function stopAuto() { auto = null; $('#autoIc').setAttribute('href', '#i-play'); $('#bAuto').classList.remove('on'); $('#autoRing circle').style.strokeDashoffset = 113; }
+  $('#bAuto').addEventListener('click', function () {
+    if (auto) { stopAuto(); return; }
+    auto = 1; autoT0 = performance.now(); $('#autoIc').setAttribute('href', '#i-pause'); $('#bAuto').classList.add('on');
+    (function loop() {
+      if (!auto) return;
+      var p = (performance.now() - autoT0) / AUTO_MS;
+      $('#autoRing circle').style.strokeDashoffset = 113 * (1 - Math.min(1, p));
+      if (p >= 1) { if (cur >= CH.length - 1) { stopAuto(); return; } show(cur + 1); }
+      requestAnimationFrame(loop);
+    })();
+  });
+  $('#bPrint').addEventListener('click', function () { toast('全章を印刷します（A4横・1章1ページ）', 'print'); setTimeout(function () { window.print(); }, 400); });
+  function toast(m, icn) { var d = document.createElement('div'); d.className = 'tst'; d.innerHTML = ic(icn || 'checkc', '') + '<span>' + esc(m) + '</span>'; $('#toast').appendChild(d); setTimeout(function () { d.classList.add('out'); setTimeout(function () { d.remove(); }, 350); }, 2400); }
+
+  var h = location.hash.replace('#', ''), start = 0;
+  CH.forEach(function (c, k) { if (c.id === h) start = k; });
+  show(start, true);
+  window.addEventListener('hashchange', function () { var hh = location.hash.replace('#', ''); CH.forEach(function (c, k) { if (c.id === hh && k !== cur) show(k, true); }); });
+})();
+
+</script>
+</body>
+</html>

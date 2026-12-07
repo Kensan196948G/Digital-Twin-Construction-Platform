@@ -5,15 +5,17 @@
 
 ## 目的
 
-5D EVM（出来高×原価）の個人利用MVP。主要3フロー（完了確定→EV、ダッシュボード、対策→再ベースライン）を、Cloudflare Previewで操作できる状態にする。
+Drawing-to-5D（仮称）: 2D図面・工程表・実行予算から、4D（工程）と5D（出来高・原価）までを一続きで扱う。
+2026-12-07 の仕様変更により、仕様の正本は `docs/spec/`（要件定義書・詳細設計仕様書・UI設計書）。
+第1段階は「ブラウザだけ・通信なし・単一HTML」のPoC。従来のサーバ構成（Hono・DB・Access）は第2段階の参考として `docs/legacy-mvp/` と既存コードに残す。
 
 ## 最初に読む
 
-1. `README.md`
-2. `docs/requirements.md`（MVP範囲・受入条件）
-3. `docs/architecture.md`（ADR・計算・セキュリティ）
-4. `docs/database.md` / `docs/api.md`
-5. `docs/design/README.md`（UI設計の承認状態）
+1. `docs/spec/README.md`（文書一覧・実装の段階PR）
+2. `docs/spec/D25-REQ-001_requirements_V1.0.html`（要件・受入基準）
+3. `docs/spec/D25-DD-001_detailed-design_V1.0.html`（スキーマ・計算・状態遷移）
+4. `docs/spec/D25-UI-001_ui-design_V1.0.html`（画面・トークン）
+5. `README.md` / `docs/legacy-mvp/`（旧MVP。第2段階の参考）
 
 ## 技術構成
 
@@ -47,4 +49,4 @@ pnpm secret:scan
 
 ## 完了条件
 
-`docs/requirements.md` の受入条件と `docs/test.md` の検証を満たすこと。未実施を成功として報告しない。
+`docs/spec/` の要件定義書の受入基準と `docs/test.md` の検証を満たすこと。未実施を成功として報告しない。
