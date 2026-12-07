@@ -9,6 +9,7 @@ import {
   type Site,
 } from '../d25';
 import { layerRows } from './layers';
+import { minMax } from './bounds';
 import { PHASE_COLOR, PHASE_JA, twinRows } from './twin';
 
 export interface Poly {
@@ -97,9 +98,8 @@ export function drawScene(
   ctx.fillRect(0, 0, w, h);
   const all = polys.flatMap((p) => p.pts);
   if (all.length === 0) return;
-  const xs = all.map((p) => p[0]);
-  const ys = all.map((p) => p[1]);
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const [x0, x1] = minMax(all.map((p) => p[0]));
+  const [y0, y1] = minMax(all.map((p) => p[1]));
   const s = Math.min((w - 40) / Math.max(1e-6, x1 - x0), (h - 40) / Math.max(1e-6, y1 - y0));
   const ox = (w - s * (x1 - x0)) / 2 - s * x0;
   const oy = (h - s * (y1 - y0)) / 2 - s * y0;
@@ -175,8 +175,8 @@ export function outlineFaces(
   progress: number,
 ): Face[] | undefined {
   if (outline.length < 3) return undefined;
-  const x0 = Math.min(...outline.map((p) => p[0]));
-  const y0 = Math.min(...outline.map((p) => p[1]));
+  const [x0] = minMax(outline.map((p) => p[0]));
+  const [y0] = minMax(outline.map((p) => p[1]));
   const moved = outline.map((p) => [p[0] - x0 + sta[0], p[1] - y0] as [number, number]);
   try {
     return extrudePlan(moved, 0, heightOf(progress)).faces;

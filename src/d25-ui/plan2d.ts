@@ -1,3 +1,4 @@
+import { minMax } from './bounds';
 import type { Outline } from './scene3d';
 
 export interface PlanPath {
@@ -14,9 +15,8 @@ export function planPaths(
 ): PlanPath[] {
   const pts = outlines.flatMap((o) => o.pts);
   if (pts.length === 0) return [];
-  const xs = pts.map((p) => p[0]);
-  const ys = pts.map((p) => p[1]);
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const [x0, x1] = minMax(pts.map((p) => p[0]));
+  const [y0, y1] = minMax(pts.map((p) => p[1]));
   const s = Math.min(
     (w - 2 * pad) / Math.max(1e-6, x1 - x0),
     (h - 2 * pad) / Math.max(1e-6, y1 - y0),

@@ -8,9 +8,13 @@ function commitOf() {
   const env = process.env.D25_BUILD_COMMIT;
   if (env && /^[0-9a-f]{7,40}$/.test(env)) return env;
   try {
-    return execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
-      .toString()
-      .trim();
+    const sh = (c) =>
+      execSync(c, { stdio: ['ignore', 'pipe', 'ignore'] })
+        .toString()
+        .trim();
+    const head = sh('git rev-parse HEAD');
+    // 未コミットの変更があるときは、HEAD と一致しない成果物だと分かるように -dirty を付ける。
+    return sh('git status --porcelain --untracked-files=no') ? `${head}-dirty` : head;
   } catch {
     return 'unknown';
   }
