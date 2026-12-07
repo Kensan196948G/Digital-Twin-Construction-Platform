@@ -27,7 +27,15 @@ import {
 import { applyRates } from './alloc';
 import { demoSite } from './demo';
 import { linkLabel, scheduleView, type ScheduleView } from './schedule';
-import { BAND_JA, finalAssignment, layerRows, unresolved } from './layers';
+import {
+  BAND_JA,
+  confirmHistory,
+  finalAssignment,
+  layerRows,
+  sortByConfidence,
+  unresolved,
+} from './layers';
+import { planPaths } from './plan2d';
 import { restoreFailed, restoreLocal, saveLocal } from './store';
 import {
   assignOutlines,
@@ -35,6 +43,7 @@ import {
   clampPitch,
   dragView,
   drawScene,
+  HIGHLIGHT_COLOR,
   legendItems,
   outlineScene,
   outlinesOf,
@@ -430,7 +439,29 @@ function scheduleCard(): HTMLElement {
 }
 
 let layers: DxfEntity[] = [];
+let selectedLayer: string | undefined;
 const learned: Record<string, string> = {};
+
+/** 図面の閉じた輪郭の平面図。選択中のレイヤを強調する（3Dと同じ色）。 */
+function planView(outs: ReturnType<typeof outlinesOf>): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 600 260');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', '図面の平面図');
+  svg.setAttribute('style', 'width:100%;max-width:600px;background:#F4F9FD;border-radius:8px');
+  for (const p of planPaths(outs, 600, 260)) {
+    const el = document.createElementNS(ns, 'path');
+    const on = p.layer === selectedLayer;
+    el.setAttribute('d', p.d);
+    el.setAttribute('fill', on ? HIGHLIGHT_COLOR : '#BFDDF2');
+    el.setAttribute('stroke', '#12304A');
+    el.setAttribute('stroke-width', on ? '2.5' : '1');
+    el.setAttribute('data-layer', p.layer);
+    svg.append(el);
+  }
+  return svg;
+}
 
 /** 図面の閉じた輪郭を押し出して3Dで見せる（方式A・高さは推定の3m）。 */
 function outlineCard(): HTMLElement {
@@ -450,10 +481,13 @@ function outlineCard(): HTMLElement {
     style: 'width:100%;max-width:800px;border-radius:8px',
   }) as HTMLCanvasElement;
   const ctx = canvas.getContext('2d');
-  if (ctx) drawScene(ctx, VIDEO_SIZE.w, VIDEO_SIZE.h, outlineScene(outs));
+  if (ctx)
+    drawScene(ctx, VIDEO_SIZE.w, VIDEO_SIZE.h, outlineScene(outs, 3, 0.6, 0.5, selectedLayer));
   return h(
     'div',
     {},
+    h('h3', {}, `平面図（輪郭${outs.length}件）`),
+    planView(outs),
     h('h3', {}, `3D下書き（輪郭${outs.length}件・方式A）`),
     canvas,
     h('p', { class: 'note' }, '高さは仮に3mとした推定値です。確認して直してから確定してください。'),
@@ -513,7 +547,7 @@ function dxfCard(): HTMLElement {
   const est = layerRows(st.site, layers, learned);
   const assignment = finalAssignment(est, learned);
   const pending = unresolved(est, learned).length;
-  const rows = est.map((r) => {
+  const rows = sortByConfidence(est).map((r) => {
     const pick = h(
       'select',
       { 'aria-label': `${r.layer}の工種` },
@@ -530,8 +564,20 @@ function dxfCard(): HTMLElement {
       else delete learned[r.layer];
       render();
     });
-    return [
+    const sel = h(
+      'button',
+      {
+        class: r.layer === selectedLayer ? 'btn ok' : 'btn',
+        'aria-pressed': String(r.layer === selectedLayer),
+        onclick: () => {
+          selectedLayer = r.layer === selectedLayer ? undefined : r.layer;
+          render();
+        },
+      },
       r.layer,
+    );
+    return [
+      sel,
       String(r.entities),
       r.estimate.confidence.toFixed(2),
       BAND_JA[r.estimate.band],
@@ -544,7 +590,11 @@ function dxfCard(): HTMLElement {
     { class: 'card' },
     h('h3', {}, 'AIの下ごしらえ（図面のレイヤ→工種）'),
     h('div', { class: 'form' }, input),
-    table(['レイヤ', '図形数', '信頼度', '帯', '根拠', '工種（直せます）'], rows),
+    table(
+      ['レイヤ（選ぶと図面・3Dで強調）', '図形数', '信頼度', '帯', '根拠', '工種（直せます）'],
+      rows,
+    ),
+    h('p', { class: 'note' }, '確信度の低い順に並べています。'),
     h(
       'div',
       { class: 'form' },
@@ -560,6 +610,30 @@ function dxfCard(): HTMLElement {
     ),
     h('p', { class: 'note' }, '直した結果はこの画面の間だけ学習します。DXF（ASCII）のみ対応です。'),
     outlineCard(),
+    historyCard(),
+  );
+}
+
+/** 確認の履歴と前回との差分（監査ログの「AI確認」から。前の確認を残して比べられる）。 */
+function historyCard(): HTMLElement | string {
+  const hist = confirmHistory(st.site.audit);
+  if (hist.length === 0) return '';
+  const d = (e: (typeof hist)[number]): string => {
+    const parts = [
+      ...e.diff.added.map((x) => `${x.layer}→${x.to}（追加）`),
+      ...e.diff.changed.map((x) => `${x.layer}: ${x.from}→${x.to}`),
+      ...e.diff.removed.map((x) => `${x.layer}（${x.from}を削除）`),
+    ];
+    return parts.length ? parts.join('、') : '前回と同じ';
+  };
+  return h(
+    'div',
+    { class: 'card' },
+    h('h3', {}, '確認の履歴（前回との差分）'),
+    table(
+      ['回', '日時', '確認者', '差分'],
+      hist.map((e) => [String(e.n), e.at, e.actor, d(e)]),
+    ),
   );
 }
 

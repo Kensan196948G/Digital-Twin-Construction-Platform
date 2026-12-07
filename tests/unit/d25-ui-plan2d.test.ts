@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { planPaths } from '../../src/d25-ui/plan2d';
+
+describe('d25-ui plan2d（平面図のパス）', () => {
+  const outs = [
+    {
+      layer: 'A',
+      pts: [
+        [0, 0],
+        [10, 0],
+        [10, 10],
+        [0, 10],
+      ] as Array<[number, number]>,
+    },
+    {
+      layer: 'B',
+      pts: [
+        [20, 0],
+        [30, 0],
+        [30, 5],
+      ] as Array<[number, number]>,
+    },
+  ];
+
+  it('輪郭ごとに閉じたパスを返し、すべて枠内に収まる', () => {
+    const ps = planPaths(outs, 600, 260);
+    expect(ps.map((p) => p.layer)).toEqual(['A', 'B']);
+    for (const p of ps) {
+      expect(p.d.startsWith('M')).toBe(true);
+      expect(p.d.endsWith('Z')).toBe(true);
+      const nums = [...p.d.matchAll(/-?\d+(?:\.\d+)?/g)].map((m) => Number(m[0]));
+      expect(nums.every((n, i) => (i % 2 === 0 ? n >= 0 && n <= 600 : n >= 0 && n <= 260))).toBe(
+        true,
+      );
+    }
+  });
+
+  it('y軸は上向き（図面の北が画面の上）に反転される', () => {
+    const ps = planPaths(
+      [
+        {
+          layer: 'A',
+          pts: [
+            [0, 0],
+            [10, 0],
+            [10, 10],
+          ],
+        },
+      ],
+      100,
+      100,
+      0,
+    );
+    // (0,0) は下端、(10,10) は上端
+    expect(ps[0]?.d).toBe('M0.0 100.0 L100.0 100.0 L100.0 0.0 Z');
+  });
+
+  it('輪郭が空なら空配列', () => {
+    expect(planPaths([], 600, 260)).toEqual([]);
+  });
+});

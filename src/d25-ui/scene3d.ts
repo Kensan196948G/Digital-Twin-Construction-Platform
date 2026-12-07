@@ -117,6 +117,9 @@ export function drawScene(
   }
 }
 
+/** 選択中のレイヤの強調色（図面と3Dで共通）。 */
+export const HIGHLIGHT_COLOR = '#E8A33D';
+
 export interface Outline {
   layer: string;
   pts: Array<[number, number]>;
@@ -139,6 +142,7 @@ export function outlineScene(
   height = 3,
   yaw = 0.6,
   pitch = 0.5,
+  highlight?: string,
 ): Poly[] {
   const v = viewVector(yaw, pitch);
   const out: Poly[] = [];
@@ -149,7 +153,7 @@ export function outlineScene(
         f.verts.reduce((a, p) => a + p[0] * v[0] + p[1] * v[1] + p[2] * v[2], 0) / f.verts.length;
       out.push({
         pts: f.verts.map((p) => proj(p, yaw, pitch)),
-        fill: f.kind === 'side' ? '#8EC3E6' : '#BFDDF2',
+        fill: o.layer === highlight ? HIGHLIGHT_COLOR : f.kind === 'side' ? '#8EC3E6' : '#BFDDF2',
         depth,
         sectionId: o.layer,
       });
