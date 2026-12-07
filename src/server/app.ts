@@ -33,6 +33,7 @@ import {
   createRateLimiter,
   createSessionToken,
   normalizeHash,
+  parseCookie,
   parseServiceTokenIds,
   requireAdmin,
   requireAuth,
@@ -41,10 +42,30 @@ import {
   constantTimeEqual,
   validateConfig,
   type AppConfig,
+  type AuthMode,
   type SessionUser,
 } from './auth';
+import {
+  buildAuthorizationUrl,
+  clearOidcStateCookie,
+  createOidcKeyProvider,
+  createOidcSession,
+  createOidcState,
+  createPkce,
+  DEFAULT_OIDC_SCOPES,
+  discoverOidcEndpoints,
+  exchangeCode,
+  mapOidcRole,
+  OIDC_STATE_COOKIE,
+  oidcStateCookie,
+  randomUrlSafe,
+  safeReturnTo,
+  verifyIdToken,
+  verifyOidcState,
+  type OidcConfig,
+} from './oidc';
 import type { ElementListDto, ProgressEventDto } from '../shared/types';
-import type { ProjectRow } from './store/types';
+import type { AppUserRow, ProjectRow } from './store/types';
 import { createD25Routes } from './d25/routes';
 
 export interface AppDeps {
@@ -53,6 +74,11 @@ export interface AppDeps {
   now?: () => Date;
   /** Access の署名鍵の取得元（既定: team domain の certs を取得。テストで差し替える）。 */
   accessKeys?: AccessKeyProvider;
+  /**
+   * OIDC の discovery / token / JWKS 取得に使う fetch（既定: global fetch）。
+   * テストでは Fake IdP を注入する。
+   */
+  oidcFetch?: typeof fetch;
 }
 
 const loginSchema = z.object({ password: z.string().min(1).max(200) });
@@ -134,6 +160,10 @@ export function createApp(deps: AppDeps): Hono<{ Variables: { user: SessionUser 
   // スモークが版数とコミットを確認できるよう、未設定時も既定値を返す。
   const appVersion = (config.appVersion ?? '').trim() || 'dev';
   const appCommit = (config.appCommit ?? '').trim() || 'unknown';
+  // OIDC の discovery / token / JWKS はテストで差し替えられるようにする（既定: global fetch）。
+  const oidcFetch = deps.oidcFetch ?? fetch;
+  // JWKS はアプリ生成時に一度だけ作り、isolate / プロセス内でキャッシュを使い回す。
+  const oidcKeys = config.authMode === 'oidc' ? createOidcKeyProvider(oidcFetch) : undefined;
 
   app.use('*', async (c, next) => {
     await next();
@@ -183,6 +213,17 @@ export function createApp(deps: AppDeps): Hono<{ Variables: { user: SessionUser 
   });
 
   app.post('/api/auth/login', async (c) => {
+    if (config.authMode === 'oidc') {
+      return c.json(
+        {
+          error: {
+            code: 'oidc_mode',
+            message: 'OpenID Connectで認証してください（パスワードログインは無効です）',
+          },
+        },
+        404,
+      );
+    }
     if (config.authMode === 'access') {
       return c.json(
         {
@@ -230,12 +271,189 @@ export function createApp(deps: AppDeps): Hono<{ Variables: { user: SessionUser 
     return c.json({ ok: true });
   });
 
-  app.post('/api/auth/logout', (c) => {
+  app.post('/api/auth/logout', async (c) => {
     if (config.authMode === 'access') {
       return c.json({ ok: true, logoutUrl: '/cdn-cgi/access/logout' });
     }
+    if (config.authMode === 'oidc') {
+      c.header('Set-Cookie', clearSessionCookie());
+      // IdP 側のセッションも終了できるよう、discovery に end_session_endpoint があれば返す。
+      // discovery に失敗してもローカルのログアウト（Cookie 削除）は成立させる。
+      let logoutUrl: string | undefined;
+      const oidc = config.oidc;
+      if (oidc) {
+        try {
+          const endpoints = await discoverOidcEndpoints(oidc, oidcFetch, clock().getTime());
+          logoutUrl = endpoints.endSessionEndpoint;
+        } catch {
+          // ログアウトURLは無くてもよい（仕様上 optional）
+        }
+      }
+      return logoutUrl ? c.json({ ok: true, logoutUrl }) : c.json({ ok: true });
+    }
     c.header('Set-Cookie', clearSessionCookie());
     return c.json({ ok: true });
+  });
+
+  // --- OpenID Connect（認可コードフロー + PKCE）---------------------------
+  // login / callback は未認証で到達する必要があるため、requireAuth より前に置く。
+
+  app.get('/api/auth/oidc/login', async (c) => {
+    // oidc 以外のモードでは存在しないルートとして扱う（パスワード/Access モードを壊さない）。
+    if (config.authMode !== 'oidc') return jsonError('not_found', 'ページが見つかりません', 404);
+    const oidc = config.oidc;
+    if (!oidc) {
+      return jsonError('config_error', 'OIDCの設定がありません', 503);
+    }
+    if (configError) return jsonError('config_error', configError, 503);
+    try {
+      const endpoints = await discoverOidcEndpoints(oidc, oidcFetch, clock().getTime());
+      const pkce = await createPkce();
+      const state = randomUrlSafe(16);
+      const nonce = randomUrlSafe(16);
+      const returnTo = safeReturnTo(c.req.query('returnTo'));
+      const stateToken = await createOidcState(
+        config.sessionSecret,
+        { state, nonce, verifier: pkce.verifier, returnTo },
+        clock().getTime(),
+      );
+      const authorizationUrl = buildAuthorizationUrl(endpoints, oidc, {
+        state,
+        nonce,
+        codeChallenge: pkce.challenge,
+      });
+      c.header('Set-Cookie', oidcStateCookie(stateToken, config.appEnv !== 'local'));
+      return c.redirect(authorizationUrl, 302);
+    } catch (error) {
+      // 失敗理由は内部ログにだけ出す。利用者向けには詳細を返さない（fail closed）。
+      console.error(
+        '[auth] oidc login failed:',
+        error instanceof Error ? error.message : 'unknown',
+      );
+      return jsonError('oidc_unavailable', '認証基盤（OpenID Connect）に接続できませんでした', 503);
+    }
+  });
+
+  app.get('/api/auth/oidc/callback', async (c) => {
+    if (config.authMode !== 'oidc') return jsonError('not_found', 'ページが見つかりません', 404);
+    const oidc = config.oidc;
+    if (!oidc) {
+      return jsonError('config_error', 'OIDCの設定がありません', 503);
+    }
+    if (configError) return jsonError('config_error', configError, 503);
+
+    // IdP がエラーを返した場合（利用者が同意を拒否した等）
+    if (c.req.query('error')) {
+      // ブラウザ遷移のため、JSONではなくログイン画面へ戻して理由を表示する。
+      return c.redirect('/?auth_error=oidc_denied', 302);
+    }
+    const state = c.req.query('state') ?? '';
+    const code = c.req.query('code') ?? '';
+    // state は Cookie とクエリの両方で照合する（CSRF / ログインCSRF対策）
+    const stored = await verifyOidcState(
+      config.sessionSecret,
+      parseCookie(c.req.header('cookie'), OIDC_STATE_COOKIE),
+      clock().getTime(),
+    );
+    if (!stored) {
+      return c.redirect('/?auth_error=state_invalid', 302);
+    }
+    if (!state || !constantTimeEqual(state, stored.state)) {
+      return c.redirect('/?auth_error=state_mismatch', 302);
+    }
+    if (!code) {
+      return c.redirect('/?auth_error=code_missing', 302);
+    }
+
+    let idToken: string;
+    let jwksUri: string;
+    try {
+      const endpoints = await discoverOidcEndpoints(oidc, oidcFetch, clock().getTime());
+      const tokens = await exchangeCode(
+        oidc,
+        endpoints,
+        { code, codeVerifier: stored.verifier },
+        oidcFetch,
+      );
+      idToken = tokens.idToken;
+      jwksUri = endpoints.jwksUri;
+    } catch (error) {
+      // 認可コードやクライアントシークレットはログにも出さない（exchangeCode 側で除外済み）。
+      console.error(
+        '[auth] oidc token exchange failed:',
+        error instanceof Error ? error.message : 'unknown',
+      );
+      return c.redirect('/?auth_error=token_exchange_failed', 302);
+    }
+
+    const verified = await verifyIdToken(
+      idToken,
+      { issuer: oidc.issuer, clientId: oidc.clientId, jwksUri },
+      oidcKeys ?? createOidcKeyProvider(oidcFetch),
+      stored.nonce,
+      clock().getTime(),
+    );
+    if (!verified.ok) {
+      console.error('[auth] oidc id_token rejected:', verified.reason);
+      return c.redirect('/?auth_error=id_token_invalid', 302);
+    }
+
+    // 認証済みメールを app_users（社内の許可リスト）と照合する。IdP 側で認証できても
+    // アプリに登録が無ければ通さない（fail closed）。
+    const email = verified.claims.email;
+    let user = (
+      await db.all<AppUserRow>(
+        'SELECT * FROM app_users WHERE email = ? AND is_active = 1 LIMIT 1',
+        [email],
+      )
+    )[0];
+    if (!user) {
+      if (!oidc.autoProvision) {
+        return c.redirect('/?auth_error=not_provisioned', 302);
+      }
+      const role = mapOidcRole(verified.claims, oidc);
+      let inserted = false;
+      try {
+        await db.run(
+          'INSERT INTO app_users (email, role, display_name, is_active, created_at) VALUES (?, ?, ?, 1, ?)',
+          [email, role, verified.claims.name ?? '', nowIso(clock())],
+        );
+        inserted = true;
+      } catch {
+        // 同時ログインで先に登録された場合は主キー衝突になる。再取得して続行する。
+      }
+      if (inserted) {
+        // 監査ログは既存の audit_log に記録する（project_id は現場に紐づかないため空文字）。
+        await insertAudit(db, {
+          projectId: '',
+          entity: 'app_user',
+          entityId: email,
+          action: 'provision',
+          actor: email,
+          detail: `OIDC自動登録 / role=${role}`,
+        });
+      }
+      user = (
+        await db.all<AppUserRow>(
+          'SELECT * FROM app_users WHERE email = ? AND is_active = 1 LIMIT 1',
+          [email],
+        )
+      )[0];
+      if (!user) {
+        return c.redirect('/?auth_error=provision_failed', 302);
+      }
+    }
+
+    const sessionToken = await createOidcSession(
+      config.sessionSecret,
+      { email: user.email, role: user.role },
+      clock().getTime(),
+    );
+    const secure = config.appEnv !== 'local';
+    c.header('Set-Cookie', sessionCookie(sessionToken, secure));
+    // 使い終えた state Cookie は削除する（ワンタイム）。
+    c.header('Set-Cookie', clearOidcStateCookie(), { append: true });
+    return c.redirect(safeReturnTo(stored.returnTo), 302);
   });
 
   app.use(
@@ -695,8 +913,30 @@ async function recalculate(
   await upsertSnapshot(db, row);
 }
 
+function parseFlag(value: string | undefined): boolean {
+  const normalized = (value ?? '').trim().toLowerCase();
+  return normalized === '1' || normalized === 'true';
+}
+
+function readOidcConfig(env: Record<string, string | undefined>): OidcConfig {
+  return {
+    issuer: (env.OIDC_ISSUER ?? '').trim(),
+    clientId: (env.OIDC_CLIENT_ID ?? '').trim(),
+    clientSecret: (env.OIDC_CLIENT_SECRET ?? '').trim(),
+    redirectUri: (env.OIDC_REDIRECT_URI ?? '').trim(),
+    scopes: (env.OIDC_SCOPES ?? '').trim() || DEFAULT_OIDC_SCOPES,
+    authorizationEndpoint: (env.OIDC_AUTHORIZATION_ENDPOINT ?? '').trim() || undefined,
+    tokenEndpoint: (env.OIDC_TOKEN_ENDPOINT ?? '').trim() || undefined,
+    jwksUri: (env.OIDC_JWKS_URI ?? '').trim() || undefined,
+    groupAdmin: (env.OIDC_GROUP_ADMIN ?? '').trim() || undefined,
+    groupUser: (env.OIDC_GROUP_USER ?? '').trim() || undefined,
+    autoProvision: parseFlag(env.OIDC_AUTO_PROVISION),
+  };
+}
+
 export function appConfigFromEnv(env: Record<string, string | undefined>): AppConfig {
-  const authMode = env.AUTH_MODE === 'access' ? 'access' : 'password';
+  const authMode: AuthMode =
+    env.AUTH_MODE === 'access' ? 'access' : env.AUTH_MODE === 'oidc' ? 'oidc' : 'password';
   return {
     appEnv: env.APP_ENV ?? 'local',
     passwordSha256: env.APP_PASSWORD_SHA256 ?? '',
@@ -710,6 +950,7 @@ export function appConfigFromEnv(env: Record<string, string | undefined>): AppCo
     accessServiceTokenIds: parseServiceTokenIds(env.ACCESS_SERVICE_TOKEN_IDS),
     appVersion: (env.APP_VERSION ?? '').trim() || 'dev',
     appCommit: (env.APP_COMMIT ?? '').trim() || 'unknown',
+    oidc: authMode === 'oidc' ? readOidcConfig(env) : undefined,
   };
 }
 

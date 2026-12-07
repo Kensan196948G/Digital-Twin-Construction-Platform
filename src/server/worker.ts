@@ -16,6 +16,21 @@ export interface Env {
   USER_EMAIL?: string;
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUD?: string;
+  ACCESS_SERVICE_TOKEN_IDS?: string;
+  APP_VERSION?: string;
+  APP_COMMIT?: string;
+  // Entra ID（OpenID Connect）。AUTH_MODE=oidc のときだけ使う。
+  OIDC_ISSUER?: string;
+  OIDC_CLIENT_ID?: string;
+  OIDC_CLIENT_SECRET?: string;
+  OIDC_REDIRECT_URI?: string;
+  OIDC_SCOPES?: string;
+  OIDC_AUTHORIZATION_ENDPOINT?: string;
+  OIDC_TOKEN_ENDPOINT?: string;
+  OIDC_JWKS_URI?: string;
+  OIDC_GROUP_ADMIN?: string;
+  OIDC_GROUP_USER?: string;
+  OIDC_AUTO_PROVISION?: string;
 }
 
 // Access の署名鍵のキャッシュを isolate 内で使い回す（リクエストごとに作り直すと certs を毎回取得してしまう）。

@@ -1,13 +1,47 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { messageOf } from '../hooks';
 import { Icon } from '../components/Icon';
 import { Spinner } from '../components/States';
 
-export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }) {
+const AUTH_ERROR_MESSAGES: Record<string, string> = {
+  not_provisioned: 'このアカウントはアプリに登録されていません。管理者に連絡してください。',
+  access_denied: 'サインインがキャンセルされました。もう一度お試しください。',
+};
+
+const AUTH_ERROR_FALLBACK =
+  'サインインできませんでした。時間をおいてもう一度お試しください。解決しない場合は管理者に連絡してください。';
+
+function readAuthError(): string | null {
+  const code = new URLSearchParams(window.location.search).get('auth_error');
+  if (!code) return null;
+  return AUTH_ERROR_MESSAGES[code] ?? AUTH_ERROR_FALLBACK;
+}
+
+export function LoginPage({
+  onLoggedIn,
+  mode = 'password',
+}: {
+  onLoggedIn: () => void;
+  mode?: 'password' | 'oidc';
+}) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [authError] = useState<string | null>(() => (mode === 'oidc' ? readAuthError() : null));
+
+  useEffect(() => {
+    if (mode !== 'oidc') return;
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has('auth_error')) return;
+    params.delete('auth_error');
+    const query = params.toString();
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`,
+    );
+  }, [mode]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -58,32 +92,54 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }) {
           </ul>
         </div>
 
-        <form className="login-form" onSubmit={submit}>
-          <label htmlFor="password">パスワード</label>
-          <input
-            id="password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder="ログインパスワード"
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? 'login-error' : undefined}
-            autoFocus
-          />
-          {error ? (
-            <div className="field-error" id="login-error" role="alert">
-              <Icon name="alert" size={12} /> {error}
-            </div>
-          ) : null}
-          <button type="submit" className="primary login-submit" disabled={busy}>
-            {busy ? <Spinner /> : <Icon name="shield" size={15} />} ログイン
-          </button>
-        </form>
+        {mode === 'oidc' ? (
+          <div className="login-form login-oidc">
+            <h2>Entra IDでサインイン</h2>
+            <p className="login-oidc-lead">
+              社内アカウントでサインインします。許可された利用者のみがアクセスできます。
+            </p>
+            {authError ? (
+              <div className="error-box" id="login-error" role="alert">
+                <b>
+                  <Icon name="alert" size={13} /> サインインできません
+                </b>
+                {authError}
+              </div>
+            ) : null}
+            <a className="primary login-submit" href="/api/auth/oidc/login">
+              <Icon name="shield" size={15} /> Entra IDでサインイン
+            </a>
+          </div>
+        ) : (
+          <form className="login-form" onSubmit={submit}>
+            <label htmlFor="password">パスワード</label>
+            <input
+              id="password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="ログインパスワード"
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? 'login-error' : undefined}
+              autoFocus
+            />
+            {error ? (
+              <div className="field-error" id="login-error" role="alert">
+                <Icon name="alert" size={12} /> {error}
+              </div>
+            ) : null}
+            <button type="submit" className="primary login-submit" disabled={busy}>
+              {busy ? <Spinner /> : <Icon name="shield" size={15} />} ログイン
+            </button>
+          </form>
+        )}
 
-        <div className="login-note">
-          単一利用者向けのMVPです。認証情報は運営から別途共有されます。
-        </div>
+        {mode === 'password' ? (
+          <div className="login-note">
+            単一利用者向けのMVPです。認証情報は運営から別途共有されます。
+          </div>
+        ) : null}
       </div>
       <div className="login-side" aria-hidden="true">
         <div className="login-side-grid" />
