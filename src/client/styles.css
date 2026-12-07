@@ -1458,6 +1458,51 @@ button:not(.primary) .spinner {
   text-align: center;
 }
 
+/* OIDCモード（Entra ID）: パスワードフォームの代わりに表示するサインイン導線 */
+.login-oidc h2 {
+  font-size: 16px;
+  margin: 0;
+  letter-spacing: 0.01em;
+}
+
+.login-oidc-lead {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.7;
+  margin: 0 0 4px;
+}
+
+.login-oidc .login-submit {
+  width: 100%;
+  margin-top: 6px;
+}
+
+a.login-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  background: var(--accent);
+  color: var(--on-accent);
+  text-decoration: none;
+  font-weight: 500;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.1s ease;
+}
+
+a.login-submit:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+a.login-submit:active {
+  transform: translateY(1px);
+}
+
 .login-side {
   position: relative;
   background: var(--fg);

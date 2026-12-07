@@ -1,6 +1,7 @@
 // 認証・認可。
 // - access: Cloudflare Access が付与する認証済みメールを app_users と照合（本番/Preview）
 // - password: 単一利用者向けの SHA-256 + HMAC Cookie（ローカル）
+// - oidc: OpenID Connect（認可コードフロー + PKCE）。Entra ID 等の外部IdPを想定
 // - ロールは app_users.role（admin / user）で制御し、管理操作は requireAdmin で保護する
 // - 設定が欠けている場合は fail closed（503）で起動する
 import type { MiddlewareHandler } from 'hono';
@@ -11,12 +12,13 @@ import {
   verifyAccessJwt,
   type AccessKeyProvider,
 } from './access-jwt';
+import { validateOidcConfig, verifyOidcSession, type OidcConfig } from './oidc';
 import type { AppRole, AppUserRow, Db } from './store/types';
 
 export const SESSION_COOKIE = 'dtcp_session';
 const SESSION_TTL_SECONDS = 12 * 60 * 60;
 
-export type AuthMode = 'password' | 'access';
+export type AuthMode = 'password' | 'access' | 'oidc';
 
 export interface AppConfig {
   appEnv: string;
@@ -40,6 +42,8 @@ export interface AppConfig {
   appVersion?: string;
   /** /api/health が返すコミット（既定: 'unknown'） */
   appCommit?: string;
+  /** oidc モードで必須。OpenID Connect の設定（Entra ID 等）。 */
+  oidc?: OidcConfig;
 }
 
 export interface SessionUser {
@@ -61,6 +65,17 @@ export function parseServiceTokenIds(value: string | undefined): string[] {
 }
 
 export function validateConfig(config: AppConfig): string | null {
+  if (config.authMode === 'oidc') {
+    if (!config.oidc) {
+      return 'OIDC の設定がありません（AUTH_MODE=oidc には OIDC_ISSUER などが必要です）';
+    }
+    const oidcError = validateOidcConfig(config.oidc);
+    if (oidcError) return oidcError;
+    if (config.sessionSecret.length < 16) {
+      return 'SESSION_SECRET が未設定または短すぎます（16文字以上）';
+    }
+    return null;
+  }
   if (config.authMode === 'access') {
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailPattern.test(config.adminEmail) || !emailPattern.test(config.userEmail)) {
@@ -210,6 +225,8 @@ export function requireAuth(
   const allowedServiceTokenIds = new Set(
     (config.accessServiceTokenIds ?? []).map((id) => id.trim()).filter((id) => id.length > 0),
   );
+  // 設定不備はリクエストごとに再計算せず、ミドルウェア生成時に一度だけ判定する。
+  const configError = validateConfig(config);
   return async (c, next) => {
     if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
       const origin = c.req.header('origin');
@@ -227,6 +244,30 @@ export function requireAuth(
           );
         }
       }
+    }
+
+    if (config.authMode === 'oidc') {
+      // 設定不備は fail closed（503）。Cookie を検証できても設定が壊れている状態では通さない。
+      if (configError || !config.oidc) {
+        return c.json(
+          {
+            error: {
+              code: 'config_error',
+              message: configError ?? '認証基盤の設定が不完全です',
+            },
+          },
+          503,
+        );
+      }
+      // IdP の IDトークンではなく、ログイン時に発行した署名付きセッションCookieだけを信用する。
+      const sessionToken = parseCookie(c.req.header('cookie'), SESSION_COOKIE);
+      const session = await verifyOidcSession(config.sessionSecret, sessionToken);
+      if (!session) {
+        return c.json({ error: { code: 'login_required', message: 'ログインが必要です' } }, 401);
+      }
+      c.set('user', { email: session.email, role: session.role });
+      await next();
+      return;
     }
 
     if (config.authMode === 'access') {

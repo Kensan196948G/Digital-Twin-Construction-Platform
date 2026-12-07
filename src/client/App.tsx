@@ -19,7 +19,7 @@ import {
 
 export default function App() {
   const [me, setMe] = useState<MeDto | null | undefined>(undefined);
-  const [authMode, setAuthMode] = useState<'password' | 'access' | null>(null);
+  const [authMode, setAuthMode] = useState<'password' | 'access' | 'oidc' | null>(null);
   const [projects, setProjects] = useState<ProjectLite[] | null>(null);
   const [projectError, setProjectError] = useState<string | null>(null);
   const [projectsReload, setProjectsReload] = useState(0);
@@ -90,6 +90,7 @@ export default function App() {
     if (authMode === 'access') return <AccessGatePage />;
     return (
       <LoginPage
+        mode={authMode}
         onLoggedIn={() => {
           api
             .me()
