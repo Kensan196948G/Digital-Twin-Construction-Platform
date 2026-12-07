@@ -6,13 +6,13 @@ D25 は通信なしの単一HTML（`pnpm build:d25`）。サーバ・DB・認証
 
 | 環境    | Worker名       | URL                                                  | 状態                                         |
 | ------- | -------------- | ---------------------------------------------------- | -------------------------------------------- |
-| Staging | `dtcp-d25-stg` | `https://dtcp-d25-stg.kensan1969.workers.dev`        | 構築・検証済み（commit cf6102f）             |
+| Staging | `dtcp-d25-stg` | `workers.dev` は閉鎖済み（2026-12-07）               | 構築・検証済み（commit cf6102f）             |
 | 本番    | `dtcp-d25`     | `https://evm.mirai-dx-platform.com`（custom domain） | 稼働中（commit 7a256f8、#21 の承認後に接続） |
 
 ## 承認された変更（#21 で承認済み。高リスク: 公開DNS・custom domain・外部公開範囲）
 
 1. Cloudflare Worker `dtcp-d25` の作成と、`evm.mirai-dx-platform.com` の custom domain 接続（`deploy/d25/wrangler.jsonc`）。Zone `mirai-dx-platform.com`（active）。DNSレコードはWorkersのcustom domain機能が自動作成する。
-2. 公開範囲: **インターネットに公開（認証なし）**。ただし通信なし（CSP `connect-src 'none'`）で、同梱データは架空のデモのみ。利用者が読み込んだ図面・工程表・予算は端末の外へ出ない。
+2. 公開範囲: 当初は **インターネットに公開（認証なし）**。2026-12-07 に Cloudflare Access（アプリ `5D EVM (Production Initial)`、グループ `5D EVM Users` のみ許可）で限定し、`workers.dev` 経路も閉鎖した（#29 の承認）。ただし通信なし（CSP `connect-src 'none'`）で、同梱データは架空のデモのみ。利用者が読み込んだ図面・工程表・予算は端末の外へ出ない。
 3. 既存の `evm-stg.mirai-dx-platform.com`（旧MVP `dtcp-5d-evm-preview`）には触れない。
 
 ## 前提の確認（2026-12-07）
@@ -34,5 +34,6 @@ D25 は通信なしの単一HTML（`pnpm build:d25`）。サーバ・DB・認証
 
 ## 残課題
 
-- 認証なしで公開してよいかの最終判断（本PRの承認事項）。限定したい場合は Cloudflare Access（別Approval PR）を併用する。
-- Staging は `*.workers.dev` で公開済み（認証なし・同条件）。
+- Access は適用済み（2026-12-07）。適用後の未認証アクセスは `302`（Access ログイン）、`workers.dev` ホストは `404`。ログイン後の画面確認は利用者による実ブラウザ確認が必要（One-time PIN）。
+- 再配備時は `deploy/d25/wrangler.jsonc`（`workers_dev:false`・`preview_urls:false`）を使う。Staging の設定はリポジトリにないため、同じ指定を必ず付ける。
+- 配備後のスモークは未認証だと 302 になる。Service Token は未作成。

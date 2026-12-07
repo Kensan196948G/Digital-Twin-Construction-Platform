@@ -145,7 +145,7 @@
 - 計算・検証: `src/d25/`（監査のハッシュ連鎖、EVM、二者確認、再ベースライン、4D、押し出し）。読込時に改ざんを検査します。
 - 生成: `pnpm build:d25` で `dist/d25/drawing-to-5d.html` を生成します（約510KB、外部通信なし）。保存はブラウザ内（IndexedDB）とJSONの書き出し・読込です。
 - テスト: `pnpm test:unit`（D25の単体テスト含む）。
-- 公開状況: 第1段階（単一HTML）は <https://evm.mirai-dx-platform.com> で公開中です（承認PR #21。配備した commit は `/version.json` で確認できます）。**認証はありません**（通信なし・架空データのみ）。旧MVP（Hono・DB・認証）の本番化は対象外で、Previewのみです。配備手順は [docs/deployment-d25.md](docs/deployment-d25.md)。
+- 公開状況: 第1段階（単一HTML）は <https://evm.mirai-dx-platform.com> で公開中です（承認PR #21。配備した commit は `/version.json` で確認できます）。2026-12-07 から **Cloudflare Access で2名に限定**しています（承認PR #29。未認証は Access ログインへ転送、`workers.dev` 経路は閉鎖）。通信なし・架空データのみ。旧MVP（Hono・DB・認証）の本番化は対象外で、Previewのみです。配備手順は [docs/deployment-d25.md](docs/deployment-d25.md)。
 
 ## 🔐 認証とロール（2名限定）
 
