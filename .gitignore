@@ -12,3 +12,4 @@ playwright-report/
 *.log
 tmp/
 .task-state/
+.playwright-mcp/
