@@ -103,6 +103,7 @@ const siteSchema = O({
       type: z.enum([
         '取り込み',
         'AI確認',
+        '按分',
         '起票',
         '承認',
         '却下',

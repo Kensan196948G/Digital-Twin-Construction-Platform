@@ -308,6 +308,8 @@ function workflow(): HTMLElement {
       try {
         const r = await loadProject(JSON.parse(t));
         st.site = r.site;
+        resetSessionState();
+        void saveLocal(st.site);
         st.msg = r.warnings.length ? `警告 ${r.warnings.length}件（W-LNK-001）` : '';
       } catch (e) {
         st.msg = e instanceof D25Error ? `${e.message}（${e.code}）` : '読み込めませんでした。';
@@ -449,7 +451,18 @@ function outlineCard(): HTMLElement {
 
 async function confirmLayers(assignment: Record<string, string> | null): Promise<void> {
   if (!assignment) return;
+  if (st.role === 'viewer') {
+    st.msg = '閲覧のみの役割では確認を確定できません。';
+    render();
+    return;
+  }
   const s = st.site;
+  const last = [...s.audit].reverse().find((x) => x.type === 'AI確認');
+  if (last && JSON.stringify(last.after) === JSON.stringify(assignment)) {
+    st.msg = '同じ内容で確認済みです。';
+    render();
+    return;
+  }
   const rec = await makeRecord(s.audit, {
     at: now(),
     actor: st.user,
@@ -615,23 +628,49 @@ function actionScreen(): HTMLElement {
   );
 }
 
+const ALLOC_ROLES: readonly Role[] = ['owner', 'cost'];
+
+/** 按分の変更は責任者・費用担当だけが行え、変更前後を監査ログに残す（EVが動くため）。 */
+async function changeAllocations(itemId: string, next: Site): Promise<void> {
+  if (!ALLOC_ROLES.includes(st.role)) {
+    st.msg = '按分を変更できる役割ではありません。責任者または費用担当で操作してください。';
+    render();
+    return;
+  }
+  const rates = (x: Site) =>
+    Object.fromEntries(
+      x.budget.allocations.filter((a) => a.itemId === itemId).map((a) => [a.sectionId, a.rate]),
+    );
+  const rec = await makeRecord(st.site.audit, {
+    at: now(),
+    actor: st.user,
+    role: st.role,
+    type: '按分',
+    target: itemId,
+    before: rates(st.site),
+    after: rates(next),
+  });
+  st.site = { ...next, audit: [...st.site.audit, rec] };
+  st.msg = '';
+  void saveLocal(st.site);
+  render();
+}
+
 function reallocate(itemId: string, method: 'length' | 'qty'): void {
   const s = st.site;
-  const next = allocate({ id: itemId }, s.sections, method);
-  if (next.length === 0) {
+  const alloc = allocate({ id: itemId }, s.sections, method);
+  if (alloc.length === 0) {
     st.msg = '按分できません。区分の延長または数量を確認してください。';
-  } else {
-    st.site = {
-      ...s,
-      budget: {
-        ...s.budget,
-        allocations: [...s.budget.allocations.filter((a) => a.itemId !== itemId), ...next],
-      },
-    };
-    st.msg = '';
-    void saveLocal(st.site);
+    render();
+    return;
   }
-  render();
+  void changeAllocations(itemId, {
+    ...s,
+    budget: {
+      ...s.budget,
+      allocations: [...s.budget.allocations.filter((a) => a.itemId !== itemId), ...alloc],
+    },
+  });
 }
 
 /** 入力途中の値（エラーで再描画しても消さない）。 */
@@ -667,13 +706,11 @@ function manualRates(item: Site['budget']['items'][number]): HTMLElement {
         const r = applyRates(s, item.id, rates);
         if (r.ok) {
           for (const k of Object.keys(draft)) delete draft[k];
-          st.site = r.site;
-          st.msg = '';
-          void saveLocal(st.site);
+          void changeAllocations(item.id, r.site);
         } else {
           st.msg = r.error;
+          render();
         }
-        render();
       },
     },
     '按分を適用',
@@ -749,6 +786,24 @@ function historyScreen(): HTMLElement {
 }
 
 let timer: number | undefined;
+
+function stopPlayback(): void {
+  if (timer !== undefined) {
+    clearInterval(timer);
+    timer = undefined;
+  }
+}
+
+/** 別の現場を開いたとき、前の現場に紐づく画面状態を持ち越さない。 */
+function resetSessionState(): void {
+  stopPlayback();
+  layers = [];
+  for (const k of Object.keys(learned)) delete learned[k];
+  schedule = null;
+  for (const k of Object.keys(draft)) delete draft[k];
+  st.month = 0;
+  st.chain = '未検証';
+}
 
 let yaw = 0.6;
 
@@ -926,6 +981,7 @@ function render(): void {
         {
           class: `mi${i === st.screen ? ' on' : ''}`,
           onclick: () => {
+            stopPlayback();
             st.screen = i;
             render();
           },
@@ -963,8 +1019,10 @@ function render(): void {
 }
 
 render();
+const initialSite = st.site;
 void restoreLocal().then((site) => {
-  if (!site) return;
+  // 起動直後に利用者が操作・読込済みなら、保存済みの現場で上書きしない
+  if (!site || st.site !== initialSite) return;
   st.site = site;
   st.msg = '前回の作業を端末から復元しました。';
   render();

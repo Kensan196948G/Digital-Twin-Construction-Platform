@@ -26,3 +26,24 @@ describe('d25-ui alloc（按分の手入力）', () => {
     expect(applyRates(s, 'NOPE', { 'R01-RVT-A': 100 }).ok).toBe(false);
   });
 });
+
+import { exportProject, loadProject, makeRecord } from '../../src/d25';
+
+describe('按分の監査記録（種別「按分」）', () => {
+  it('按分の記録を含む現場を書き出して読み直せる', async () => {
+    const s = makeSite();
+    const rec = await makeRecord(s.audit, {
+      at: '2026-05-31T00:00:00Z',
+      actor: '責任者B',
+      role: 'owner',
+      type: '按分',
+      target: 'I1',
+      before: { 'R01-RVT-A': 25, 'R01-RVT-B': 75 },
+      after: { 'R01-RVT-A': 40, 'R01-RVT-B': 60 },
+    });
+    const withLog = { ...s, audit: [rec] };
+    const loaded = await loadProject(JSON.parse(exportProject(withLog)));
+    expect(loaded.site.audit).toHaveLength(1);
+    expect(loaded.site.audit[0]?.type).toBe('按分');
+  });
+});
