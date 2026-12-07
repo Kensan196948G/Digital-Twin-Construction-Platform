@@ -26,10 +26,29 @@ import {
 } from '../d25';
 import { applyRates } from './alloc';
 import { demoSite } from './demo';
-import { BY_JA, scheduleView, type ScheduleView } from './schedule';
-import { BAND_JA, finalAssignment, layerRows, unresolved } from './layers';
+import { linkLabel, scheduleView, type ScheduleView } from './schedule';
+import {
+  BAND_JA,
+  confirmHistory,
+  finalAssignment,
+  layerRows,
+  sortByConfidence,
+  unresolved,
+} from './layers';
+import { planPaths } from './plan2d';
 import { restoreFailed, restoreLocal, saveLocal } from './store';
-import { buildScene, drawScene, outlineScene, outlinesOf } from './scene3d';
+import {
+  assignOutlines,
+  buildScene,
+  clampPitch,
+  dragView,
+  drawScene,
+  HIGHLIGHT_COLOR,
+  legendItems,
+  outlineScene,
+  outlinesOf,
+  type View,
+} from './scene3d';
 import { recordVideo, VIDEO_SIZE } from './video';
 import { currentMonth, totalMonths, twinRows, twinSvg } from './twin';
 
@@ -385,7 +404,7 @@ function scheduleCard(): HTMLElement {
           r.id,
           r.name,
           `${r.start}〜${r.end}`,
-          ls.length ? ls.map((l) => `${l.sectionId}（${BY_JA[l.by]}）`).join('、') : '結べません',
+          ls.length ? ls.map(linkLabel).join('、') : '結べません',
         ];
       })
     : [];
@@ -394,7 +413,7 @@ function scheduleCard(): HTMLElement {
     { class: 'card' },
     h('h3', {}, '工程表の取り込みと施工区分への結合'),
     h('div', { class: 'form' }, input),
-    v ? table(['行', '名称', '期間', '結合先（根拠）'], rows) : '',
+    v ? table(['行', '名称', '期間', '結合先（根拠・確信度・帯）'], rows) : '',
     v && v.unlinkedRows.length
       ? h(
           'div',
@@ -420,7 +439,29 @@ function scheduleCard(): HTMLElement {
 }
 
 let layers: DxfEntity[] = [];
+let selectedLayer: string | undefined;
 const learned: Record<string, string> = {};
+
+/** 図面の閉じた輪郭の平面図。選択中のレイヤを強調する（3Dと同じ色）。 */
+function planView(outs: ReturnType<typeof outlinesOf>): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 600 260');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', '図面の平面図');
+  svg.setAttribute('style', 'width:100%;max-width:600px;background:#F4F9FD;border-radius:8px');
+  for (const p of planPaths(outs, 600, 260)) {
+    const el = document.createElementNS(ns, 'path');
+    const on = p.layer === selectedLayer;
+    el.setAttribute('d', p.d);
+    el.setAttribute('fill', on ? HIGHLIGHT_COLOR : '#BFDDF2');
+    el.setAttribute('stroke', '#12304A');
+    el.setAttribute('stroke-width', on ? '2.5' : '1');
+    el.setAttribute('data-layer', p.layer);
+    svg.append(el);
+  }
+  return svg;
+}
 
 /** 図面の閉じた輪郭を押し出して3Dで見せる（方式A・高さは推定の3m）。 */
 function outlineCard(): HTMLElement {
@@ -440,10 +481,13 @@ function outlineCard(): HTMLElement {
     style: 'width:100%;max-width:800px;border-radius:8px',
   }) as HTMLCanvasElement;
   const ctx = canvas.getContext('2d');
-  if (ctx) drawScene(ctx, VIDEO_SIZE.w, VIDEO_SIZE.h, outlineScene(outs));
+  if (ctx)
+    drawScene(ctx, VIDEO_SIZE.w, VIDEO_SIZE.h, outlineScene(outs, 3, 0.6, 0.5, selectedLayer));
   return h(
     'div',
     {},
+    h('h3', {}, `平面図（輪郭${outs.length}件）`),
+    planView(outs),
     h('h3', {}, `3D下書き（輪郭${outs.length}件・方式A）`),
     canvas,
     h('p', { class: 'note' }, '高さは仮に3mとした推定値です。確認して直してから確定してください。'),
@@ -503,7 +547,7 @@ function dxfCard(): HTMLElement {
   const est = layerRows(st.site, layers, learned);
   const assignment = finalAssignment(est, learned);
   const pending = unresolved(est, learned).length;
-  const rows = est.map((r) => {
+  const rows = sortByConfidence(est).map((r) => {
     const pick = h(
       'select',
       { 'aria-label': `${r.layer}の工種` },
@@ -520,8 +564,20 @@ function dxfCard(): HTMLElement {
       else delete learned[r.layer];
       render();
     });
-    return [
+    const sel = h(
+      'button',
+      {
+        class: r.layer === selectedLayer ? 'btn ok' : 'btn',
+        'aria-pressed': String(r.layer === selectedLayer),
+        onclick: () => {
+          selectedLayer = r.layer === selectedLayer ? undefined : r.layer;
+          render();
+        },
+      },
       r.layer,
+    );
+    return [
+      sel,
       String(r.entities),
       r.estimate.confidence.toFixed(2),
       BAND_JA[r.estimate.band],
@@ -534,7 +590,11 @@ function dxfCard(): HTMLElement {
     { class: 'card' },
     h('h3', {}, 'AIの下ごしらえ（図面のレイヤ→工種）'),
     h('div', { class: 'form' }, input),
-    table(['レイヤ', '図形数', '信頼度', '帯', '根拠', '工種（直せます）'], rows),
+    table(
+      ['レイヤ（選ぶと図面・3Dで強調）', '図形数', '信頼度', '帯', '根拠', '工種（直せます）'],
+      rows,
+    ),
+    h('p', { class: 'note' }, '確信度の低い順に並べています。'),
     h(
       'div',
       { class: 'form' },
@@ -550,6 +610,30 @@ function dxfCard(): HTMLElement {
     ),
     h('p', { class: 'note' }, '直した結果はこの画面の間だけ学習します。DXF（ASCII）のみ対応です。'),
     outlineCard(),
+    historyCard(),
+  );
+}
+
+/** 確認の履歴と前回との差分（監査ログの「AI確認」から。前の確認を残して比べられる）。 */
+function historyCard(): HTMLElement | string {
+  const hist = confirmHistory(st.site.audit);
+  if (hist.length === 0) return '';
+  const d = (e: (typeof hist)[number]): string => {
+    const parts = [
+      ...e.diff.added.map((x) => `${x.layer}→${x.to}（追加）`),
+      ...e.diff.changed.map((x) => `${x.layer}: ${x.from}→${x.to}`),
+      ...e.diff.removed.map((x) => `${x.layer}（${x.from}を削除）`),
+    ];
+    return parts.length ? parts.join('、') : '前回と同じ';
+  };
+  return h(
+    'div',
+    { class: 'card' },
+    h('h3', {}, '確認の履歴（前回との差分）'),
+    table(
+      ['回', '日時', '確認者', '差分'],
+      hist.map((e) => [String(e.n), e.at, e.actor, d(e)]),
+    ),
   );
 }
 
@@ -806,9 +890,10 @@ function resetSessionState(): void {
   st.chain = '未検証';
 }
 
-let yaw = 0.6;
+let view: View = { yaw: 0.6, pitch: 0.5 };
 
 function scene3dCard(m: number): HTMLElement {
+  const outlines = assignOutlines(st.site, layers, learned);
   const canvas = h('canvas', {
     width: String(VIDEO_SIZE.w),
     height: String(VIDEO_SIZE.h),
@@ -817,25 +902,81 @@ function scene3dCard(m: number): HTMLElement {
     style: 'width:100%;max-width:800px;border-radius:8px',
   }) as HTMLCanvasElement;
   const ctx = canvas.getContext('2d');
-  if (ctx) drawScene(ctx, VIDEO_SIZE.w, VIDEO_SIZE.h, buildScene(st.site, m, yaw));
+  const redraw = (): void => {
+    if (ctx)
+      drawScene(
+        ctx,
+        VIDEO_SIZE.w,
+        VIDEO_SIZE.h,
+        buildScene(st.site, m, view.yaw, view.pitch, outlines),
+      );
+  };
+  redraw();
   const rot = h('input', {
     type: 'range',
     min: '0',
     max: '628',
-    value: String(Math.round(yaw * 100)),
+    value: String(Math.round(view.yaw * 100)),
     'aria-label': '回転',
   }) as HTMLInputElement;
+  const tilt = h('input', {
+    type: 'range',
+    min: '10',
+    max: '140',
+    value: String(Math.round(view.pitch * 100)),
+    'aria-label': '見下ろし角',
+  }) as HTMLInputElement;
+  const sync = (): void => {
+    rot.value = String(Math.round(view.yaw * 100));
+    tilt.value = String(Math.round(view.pitch * 100));
+    redraw();
+  };
   rot.addEventListener('input', () => {
-    yaw = Number(rot.value) / 100;
-    render();
-    document.querySelector<HTMLElement>('input[aria-label="回転"]')?.focus();
+    view = { ...view, yaw: Number(rot.value) / 100 };
+    redraw();
   });
+  tilt.addEventListener('input', () => {
+    view = { ...view, pitch: clampPitch(Number(tilt.value) / 100) };
+    redraw();
+  });
+  let last: { x: number; y: number } | null = null;
+  canvas.style.cursor = 'grab';
+  canvas.style.touchAction = 'none';
+  canvas.addEventListener('pointerdown', (e) => {
+    last = { x: e.clientX, y: e.clientY };
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!last) return;
+    view = dragView(view, e.clientX - last.x, e.clientY - last.y);
+    last = { x: e.clientX, y: e.clientY };
+    sync();
+  });
+  const end = (): void => {
+    last = null;
+  };
+  canvas.addEventListener('pointerup', end);
+  canvas.addEventListener('pointercancel', end);
+  const legend = h(
+    'div',
+    { class: 'form', 'aria-label': '凡例' },
+    ...legendItems().map((l) =>
+      h(
+        'span',
+        {},
+        h('span', {
+          style: `display:inline-block;width:12px;height:12px;margin-right:4px;border:1px solid #12304A;background:${l.color}`,
+        }),
+        l.label,
+      ),
+    ),
+  );
   const rec = h(
     'button',
     {
       class: 'btn no',
       onclick: () =>
-        void recordVideo(st.site, yaw).then((blob) => {
+        void recordVideo(st.site, view, outlines).then((blob) => {
           if (!blob) {
             st.msg = 'この環境では動画を書き出せません。';
             render();
@@ -855,11 +996,14 @@ function scene3dCard(m: number): HTMLElement {
     { class: 'card' },
     h('h3', {}, `3D（${m}か月目）`),
     canvas,
-    h('div', { class: 'form' }, h('span', {}, '回転'), rot, rec),
+    legend,
+    h('div', { class: 'form' }, h('span', {}, '回転'), rot, h('span', {}, '見下ろし'), tilt, rec),
     h(
       'p',
       { class: 'note' },
-      '断面は幅×高さの簡易な箱です（高さ＝進捗）。動画は1か月目から最終月まで録画します。',
+      outlines.size > 0
+        ? `図面（DXF）の閉じた輪郭${outlines.size}区分を押し出しています（高さ＝進捗。輪郭のない区分は箱）。動画は1か月目から最終月まで録画します。`
+        : 'ドラッグでも視点を動かせます。断面は幅×高さの簡易な箱です（高さ＝進捗）。SCR-01でDXFを読むと閉じた輪郭を押し出します。動画は1か月目から最終月まで録画します。',
     ),
   );
 }
