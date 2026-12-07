@@ -4,10 +4,10 @@ D25 は通信なしの単一HTML（`pnpm build:d25`）。サーバ・DB・認証
 
 ## 環境
 
-| 環境    | Worker名       | URL                                                  | 状態                             |
-| ------- | -------------- | ---------------------------------------------------- | -------------------------------- |
-| Staging | `dtcp-d25-stg` | `https://dtcp-d25-stg.kensan1969.workers.dev`        | 構築・検証済み（commit cf6102f） |
-| 本番    | `dtcp-d25`     | `https://evm.mirai-dx-platform.com`（custom domain） | **本PRのY承認後に接続**          |
+| 環境    | Worker名       | URL                                                  | 状態                                         |
+| ------- | -------------- | ---------------------------------------------------- | -------------------------------------------- |
+| Staging | `dtcp-d25-stg` | `https://dtcp-d25-stg.kensan1969.workers.dev`        | 構築・検証済み（commit cf6102f）             |
+| 本番    | `dtcp-d25`     | `https://evm.mirai-dx-platform.com`（custom domain） | 稼働中（commit 7a256f8、#21 の承認後に接続） |
 
 ## このPRが承認を求める変更（高リスク: 公開DNS・custom domain・外部公開範囲）
 
