@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { planPaths } from '../../src/d25-ui/plan2d';
+import { extent, outlineFaces } from '../../src/d25-ui/scene3d';
 
 describe('d25-ui plan2d（平面図のパス）', () => {
   const outs = [
@@ -57,5 +58,15 @@ describe('d25-ui plan2d（平面図のパス）', () => {
 
   it('輪郭が空なら空配列', () => {
     expect(planPaths([], 600, 260)).toEqual([]);
+  });
+});
+
+describe('d25-ui plan2d（巨大な輪郭）', () => {
+  it('頂点が30万あっても RangeError にならず範囲を求められる', () => {
+    const n = 300_000;
+    const pts = Array.from({ length: n }, (_, i) => [i, i % 7] as [number, number]);
+    expect(extent(pts)).toEqual({ x0: 0, x1: n - 1, y0: 0, y1: 6 });
+    expect(planPaths([{ layer: 'A', pts }], 600, 260)).toHaveLength(1);
+    expect(outlineFaces(pts, [0, 10], 50)).toBeDefined();
   });
 });

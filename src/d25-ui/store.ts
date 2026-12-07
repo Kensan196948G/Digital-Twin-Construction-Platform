@@ -68,6 +68,19 @@ async function doRestore(): Promise<Site | null> {
     markFailed(false);
     return site;
   } catch {
+    // 検証に失敗した保存データは、後の起動で site-prev が上書きされても失われないよう別枠に残す。
+    // すでに退避済みなら（最初の失敗データを守るため）上書きしない。
+    try {
+      const db = await open();
+      const kept = await new Promise<unknown>((res, rej) => {
+        const q = db.transaction('kv').objectStore('kv').get('site-failed');
+        q.onsuccess = () => res(q.result);
+        q.onerror = () => rej(q.error);
+      });
+      if (typeof kept !== 'string') await put(db, 'site-failed', raw as string);
+    } catch {
+      /* 退避できない環境でも復元失敗の通知は続ける */
+    }
     markFailed(true);
     return null;
   }

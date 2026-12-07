@@ -96,4 +96,10 @@ describe('d25-ui layers（F-08の並び・差分・履歴）', () => {
     expect(h[0]?.diff.added).toEqual([{ layer: 'a', to: 'X' }]);
     expect(h[1]?.diff.changed).toEqual([{ layer: 'a', from: 'X', to: 'Y' }]);
   });
+
+  it('constructor など Object のキー名のレイヤでも、追加として判定する', () => {
+    const d = diffAssignments({}, { constructor: 'X', toString: 'Y' });
+    expect(d.added.map((x) => x.layer)).toEqual(['constructor', 'toString']);
+    expect(d.changed).toEqual([]);
+  });
 });
