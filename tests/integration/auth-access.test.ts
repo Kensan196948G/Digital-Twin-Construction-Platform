@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/server/app';
 import { seedDemo, type DemoUser } from '../../src/server/domain/demo';
+import { AUD, TEAM_DOMAIN, createTestAccess, type TestAccess } from '../helpers/access';
 import { createSqliteTestDatabase, type TestDatabase } from '../helpers/db';
 
 const ADMIN = 'admin@test.local';
@@ -13,9 +14,11 @@ const USERS: DemoUser[] = [
 describe('Cloudflare Access mode / role authorization (sqlite)', () => {
   let database: TestDatabase;
   let app: ReturnType<typeof createApp>;
+  let access: TestAccess;
 
   beforeAll(async () => {
     database = await createSqliteTestDatabase();
+    access = await createTestAccess();
     await seedDemo(database.db, { users: USERS });
     app = createApp({
       db: database.db,
@@ -27,7 +30,10 @@ describe('Cloudflare Access mode / role authorization (sqlite)', () => {
         authMode: 'access',
         adminEmail: ADMIN,
         userEmail: USER,
+        accessTeamDomain: TEAM_DOMAIN,
+        accessAud: AUD,
       },
+      accessKeys: access.keys,
     });
   });
 
@@ -35,12 +41,12 @@ describe('Cloudflare Access mode / role authorization (sqlite)', () => {
     await database.handle.close();
   });
 
-  function callAs(email: string | null, path: string, init: RequestInit = {}) {
+  async function callAs(email: string | null, path: string, init: RequestInit = {}) {
     return app.request(path, {
       ...init,
       headers: {
         'content-type': 'application/json',
-        ...(email ? { 'cf-access-authenticated-user-email': email } : {}),
+        ...(email ? { 'cf-access-jwt-assertion': await access.token(email) } : {}),
         ...(init.headers ?? {}),
       },
     });
@@ -51,6 +57,34 @@ describe('Cloudflare Access mode / role authorization (sqlite)', () => {
     expect(response.status).toBe(401);
     const body = (await response.json()) as { error: { code: string } };
     expect(body.error.code).toBe('access_required');
+  });
+
+  it('メールのヘッダだけでは認証できない（偽装を拒否）', async () => {
+    const response = await app.request('/api/projects', {
+      headers: { 'cf-access-authenticated-user-email': ADMIN },
+    });
+    expect(response.status).toBe(401);
+  });
+
+  it('署名・aud・期限が不正な JWT は管理者のメールでも401', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const bad = [
+      await access.sign(
+        { iss: `https://${TEAM_DOMAIN}`, aud: [AUD], email: ADMIN, exp: now + 600 },
+        { wrongKey: true },
+      ),
+      await access.token(ADMIN, { aud: ['another-app'] }),
+      await access.token(ADMIN, { exp: now - 3600 }),
+      await access.token(ADMIN, { iss: 'https://evil.cloudflareaccess.com' }),
+    ];
+    for (const token of bad) {
+      const response = await app.request('/api/projects', {
+        headers: { 'cf-access-jwt-assertion': token },
+      });
+      expect(response.status).toBe(401);
+      const body = (await response.json()) as { error: { code: string } };
+      expect(body.error.code).toBe('access_invalid');
+    }
   });
 
   it('未登録メールは403', async () => {

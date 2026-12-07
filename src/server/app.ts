@@ -4,6 +4,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import { z, ZodError } from 'zod';
 import type { Db } from './store/types';
+import { createRemoteKeyProvider, type AccessKeyProvider } from './access-jwt';
 import {
   createBaselineVersion,
   getActions,
@@ -48,6 +49,8 @@ export interface AppDeps {
   db: Db;
   config: AppConfig;
   now?: () => Date;
+  /** Access の署名鍵の取得元（既定: team domain の certs を取得。テストで差し替える）。 */
+  accessKeys?: AccessKeyProvider;
 }
 
 const loginSchema = z.object({ password: z.string().min(1).max(200) });
@@ -211,7 +214,15 @@ export function createApp(deps: AppDeps): Hono<{ Variables: { user: SessionUser 
     return c.json({ ok: true });
   });
 
-  app.use('/api/*', requireAuth(db, config, rateLimiter));
+  app.use(
+    '/api/*',
+    requireAuth(
+      db,
+      config,
+      rateLimiter,
+      deps.accessKeys ?? (config.authMode === 'access' ? createRemoteKeyProvider() : undefined),
+    ),
+  );
 
   app.get('/api/me', (c) => {
     const user = c.get('user');
@@ -667,6 +678,8 @@ export function appConfigFromEnv(env: Record<string, string | undefined>): AppCo
     authMode,
     adminEmail: env.ADMIN_EMAIL ?? (authMode === 'access' ? '' : 'admin@example.com'),
     userEmail: env.USER_EMAIL ?? (authMode === 'access' ? '' : 'user@example.com'),
+    accessTeamDomain: env.ACCESS_TEAM_DOMAIN ?? '',
+    accessAud: env.ACCESS_AUD ?? '',
   };
 }
 

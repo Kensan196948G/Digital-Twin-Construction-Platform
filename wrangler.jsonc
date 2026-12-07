@@ -10,6 +10,8 @@
     "run_worker_first": ["/api/*"],
   },
   "workers_dev": false,
+  // Access を経由しない経路（*.workers.dev のプレビューURL）からの到達を無効にする。
+  "preview_urls": false,
   "routes": [
     {
       "pattern": "evm-stg.mirai-dx-platform.com",
@@ -27,6 +29,8 @@
     "APP_ENV": "preview",
     "DEMO_MODE": "1",
     "AUTH_MODE": "access",
+    // Access の team domain（公開情報）。AUD タグは値をここに書かず、デプロイ時に Secret で設定する（ACCESS_AUD）。
+    "ACCESS_TEAM_DOMAIN": "winter-lake-f4c9.cloudflareaccess.com",
   },
   "observability": {
     "enabled": true,

@@ -17,6 +17,7 @@
   },
   // Access経由のカスタムドメインのみ公開する（workers.dev を閉じる）
   "workers_dev": false,
+  "preview_urls": false,
   "routes": [
     {
       "pattern": "evm-stg.mirai-dx-platform.com",

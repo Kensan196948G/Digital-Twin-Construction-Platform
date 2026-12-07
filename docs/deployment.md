@@ -140,5 +140,5 @@ AccessのCookieはブラウザのAccessセッションから取得するか、�
 - 本番自動配備のCI/CDは未設定（MVPはStagingのみ）。
 - 監視はWorkers Logsと `/api/health` のみ。アラート・SLOは未設定。
 - バックアップの自動化は未実装（手動export）。
-- Access JWTのアプリ側検証はBacklog。`workers_dev:false` とAccessで経路を限定している。
+- Access JWT のアプリ側検証（署名・issuer・audience・期限）を実装済み（`src/server/access-jwt.ts`）。`workers_dev:false` と `preview_urls:false` でAccessを経由しない経路を閉じる。再配備の前に Secret `ACCESS_AUD` を設定すること（未設定だと fail closed）。
 - 本番初期環境 `evm` は未作成（Staging確認後）。

@@ -1,3 +1,4 @@
+// 【旧方式】メールのヘッダ方式のため、JWT検証の導入後は使えない。正は tests/integration/auth-access.test.ts。
 // Accessモードのロール別UI検証（ローカルNodeサーバーを AUTH_MODE=access で起動して実行）。
 // 事前条件: AUTH_MODE=access のAPIが 8791 で起動し、app_users に admin@example.com / user@example.com がいる。
 import assert from 'node:assert/strict';

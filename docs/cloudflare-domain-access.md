@@ -64,7 +64,7 @@ PRプレビューはワイルドカードAccess設計が必要になるため、
 - IdPは **One-time PIN** を既定（利用者はCloudflareアカウント不要）。管理者はCloudflare IdPも許可してよい。
 - `session_duration: 24h`、`auto_redirect_to_identity: true`、`app_launcher_visible: false`。
 - **`workers_dev: false`** にして `*.workers.dev` の直接アクセスを禁止し、Accessを通るカスタムドメインだけを公開する。
-- アプリは `Cf-Access-Authenticated-User-Email` を `app_users` と照合する。`workers.dev` を閉じることでヘッダ偽装の経路をなくす。JWT検証（`Cf-Access-Jwt-Assertion`）はBacklog（本番初期までに追加）。
+- アプリは `Cf-Access-Jwt-Assertion`（Access の JWT）を検証し、署名（RS256・team domain の certs）・issuer・audience（`ACCESS_AUD`）・有効期限を確認したうえで、JWT の email を `app_users` と照合する。メールのヘッダ（`Cf-Access-Authenticated-User-Email`）は偽装できるため使わない。`workers_dev:false` と `preview_urls:false` でAccessを経由しない経路も閉じる。`ACCESS_TEAM_DOMAIN` / `ACCESS_AUD` が未設定なら fail closed（起動時検証・503）。
 
 ## 4. アプリ内アカウント・ロール（実装済み）
 
@@ -96,7 +96,7 @@ PRプレビューはワイルドカードAccess設計が必要になるため、
 
 - カスタムドメイン・公開DNSの変更、および認証・認可モデルの変更は高リスク変更。専用の **Approval PR** に分離する（本ブランチ/PR #2）。
 - ロールバック: Workerのrouteを外し、Accessアプリを削除。DNSレコードを削除。`app_users` は追加テーブルのため、旧版に戻しても既存データに影響しない。
-- 残リスク: Accessヘッダの信頼（`workers_dev:false` で緩和）、JWT検証はBacklog、メール変更時のグループ更新運用、Accessモードの自動スモーク。
+- 残リスク: メール変更時のグループ更新運用、Accessモードの自動スモーク（Service Token は未作成）。**反映順序**: ① Worker の Secret `ACCESS_AUD`（Access アプリの AUD タグ）を設定 → ② 再配備。①の前に再配備すると fail closed で全リクエストが拒否される。
 
 ## 7. 未確定事項
 

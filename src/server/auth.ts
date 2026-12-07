@@ -4,6 +4,12 @@
 // - ロールは app_users.role（admin / user）で制御し、管理操作は requireAdmin で保護する
 // - 設定が欠けている場合は fail closed（503）で起動する
 import type { MiddlewareHandler } from 'hono';
+import {
+  ACCESS_JWT_HEADER,
+  isValidTeamDomain,
+  verifyAccessJwt,
+  type AccessKeyProvider,
+} from './access-jwt';
 import type { AppRole, AppUserRow, Db } from './store/types';
 
 export const SESSION_COOKIE = 'dtcp_session';
@@ -19,14 +25,16 @@ export interface AppConfig {
   authMode: AuthMode;
   adminEmail: string;
   userEmail: string;
+  /** access モードで必須。Access の team domain（例: team.cloudflareaccess.com） */
+  accessTeamDomain?: string;
+  /** access モードで必須。Access アプリの AUD タグ */
+  accessAud?: string;
 }
 
 export interface SessionUser {
   email: string;
   role: AppRole;
 }
-
-export const ACCESS_EMAIL_HEADER = 'cf-access-authenticated-user-email';
 
 export function normalizeHash(value: string | undefined): string {
   return (value ?? '').trim().toLowerCase();
@@ -40,6 +48,12 @@ export function validateConfig(config: AppConfig): string | null {
     }
     if (config.adminEmail.toLowerCase() === config.userEmail.toLowerCase()) {
       return 'ADMIN_EMAIL と USER_EMAIL は別のアドレスにしてください';
+    }
+    if (!isValidTeamDomain(config.accessTeamDomain ?? '')) {
+      return 'ACCESS_TEAM_DOMAIN が未設定または不正です（例: team.cloudflareaccess.com）';
+    }
+    if (!(config.accessAud ?? '').trim()) {
+      return 'ACCESS_AUD が未設定です（Access アプリの Application Audience）';
     }
     return null;
   }
@@ -170,6 +184,7 @@ export function requireAuth(
   db: Db,
   config: AppConfig,
   rateLimiter: RateLimiter,
+  accessKeys?: AccessKeyProvider,
 ): MiddlewareHandler<{ Variables: { user: SessionUser } }> {
   return async (c, next) => {
     if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
@@ -191,8 +206,9 @@ export function requireAuth(
     }
 
     if (config.authMode === 'access') {
-      const email = c.req.header(ACCESS_EMAIL_HEADER)?.trim().toLowerCase();
-      if (!email) {
+      // メールのヘッダは偽装できるため使わない。署名検証済みの JWT の email だけを信用する。
+      const token = c.req.header(ACCESS_JWT_HEADER);
+      if (!token) {
         return c.json(
           {
             error: {
@@ -203,6 +219,29 @@ export function requireAuth(
           401,
         );
       }
+      if (!accessKeys) {
+        return c.json(
+          { error: { code: 'access_unavailable', message: '認証基盤の設定が不完全です' } },
+          503,
+        );
+      }
+      const verified = await verifyAccessJwt(
+        token,
+        { teamDomain: config.accessTeamDomain ?? '', aud: config.accessAud ?? '' },
+        accessKeys,
+      );
+      if (!verified.ok) {
+        return c.json(
+          {
+            error: {
+              code: 'access_invalid',
+              message: 'Cloudflare Accessの認証情報を確認できません',
+            },
+          },
+          401,
+        );
+      }
+      const email = verified.email;
       const rows = await db.all<AppUserRow>(
         'SELECT * FROM app_users WHERE email = ? AND is_active = 1 LIMIT 1',
         [email],
