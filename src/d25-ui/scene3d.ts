@@ -8,6 +8,7 @@ import {
   type Phase,
   type Site,
 } from '../d25';
+import { layerRows } from './layers';
 import { PHASE_COLOR, twinRows } from './twin';
 
 export interface Poly {
@@ -21,9 +22,13 @@ export interface Poly {
 const WIDTH = 10; // 断面の幅(m)。第1段階の簡易表現
 const HEIGHT = 5; // 完成時の高さ(m)
 
+function heightOf(progress: number): number {
+  return Math.max(0.2, (HEIGHT * Math.min(100, Math.max(0, progress))) / 100);
+}
+
 /** 区分の進捗に応じた高さの箱（断面は幅×高さの長方形）を押し出す。進捗0%は薄板として描く。 */
 export function boxFaces(sta: readonly [number, number], progress: number): Face[] {
-  const h = Math.max(0.2, (HEIGHT * Math.min(100, Math.max(0, progress))) / 100);
+  const h = heightOf(progress);
   return extrude(
     [
       [0, 0],
@@ -50,7 +55,13 @@ function proj(p: readonly [number, number, number], yaw: number, pitch: number):
 }
 
 /** 月 m 時点の3Dシーン。奥の面から手前へ並べ（画家のアルゴリズム）、裏面は捨てる。 */
-export function buildScene(site: Site, m: number, yaw = 0.6, pitch = 0.5): Poly[] {
+export function buildScene(
+  site: Site,
+  m: number,
+  yaw = 0.6,
+  pitch = 0.5,
+  outlines: ReadonlyMap<string, SectionOutline> = new Map(),
+): Poly[] {
   const rows = twinRows(site, m);
   const v = viewVector(yaw, pitch);
   const out: Poly[] = [];
@@ -58,7 +69,9 @@ export function buildScene(site: Site, m: number, yaw = 0.6, pitch = 0.5): Poly[
     const r = rows.find((x) => x.id === sec.id);
     if (!r) continue;
     const phase: Phase = r.phase;
-    for (const f of visibleFaces(boxFaces(sec.sta, r.progress), v)) {
+    const ol = outlines.get(sec.id);
+    const faces = (ol && outlineFaces(ol, sec.sta, r.progress)) || boxFaces(sec.sta, r.progress);
+    for (const f of visibleFaces(faces, v)) {
       const depth =
         f.verts.reduce((a, p) => a + p[0] * v[0] + p[1] * v[1] + p[2] * v[2], 0) / f.verts.length;
       out.push({
@@ -143,4 +156,55 @@ export function outlineScene(
     }
   }
   return out.sort((a, b) => a.depth - b.depth);
+}
+
+/** 区分へ割り当てた平面輪郭の点列。 */
+export type SectionOutline = ReadonlyArray<readonly [number, number]>;
+
+/**
+ * 輪郭を区分の測点始点・幅0へ平行移動し、進捗に応じた高さへ押し出す。
+ * 輪郭が不正（3点未満・面積0）のときは undefined を返し、呼び出し側は箱へ戻す。
+ */
+export function outlineFaces(
+  outline: SectionOutline,
+  sta: readonly [number, number],
+  progress: number,
+): Face[] | undefined {
+  if (outline.length < 3) return undefined;
+  const x0 = Math.min(...outline.map((p) => p[0]));
+  const y0 = Math.min(...outline.map((p) => p[1]));
+  const moved = outline.map((p) => [p[0] - x0 + sta[0], p[1] - y0] as [number, number]);
+  try {
+    return extrudePlan(moved, 0, heightOf(progress)).faces;
+  } catch (e) {
+    if (e instanceof RangeError) return undefined;
+    throw e;
+  }
+}
+
+/**
+ * DXFの閉じた輪郭を区分へ割り当てる（下書き）。工種ごとに、その工種と推定されたレイヤの
+ * 輪郭を出現順に取り、同じ工種の区分を測点順に並べて先頭から対応づける。
+ */
+export function assignOutlines(
+  site: Site,
+  entities: readonly DxfEntity[],
+  learned: Readonly<Record<string, string>>,
+): Map<string, SectionOutline> {
+  const layerType = new Map(
+    layerRows(site, entities, learned).map((r) => [r.layer, r.estimate.code] as const),
+  );
+  const outs = outlinesOf(entities);
+  const out = new Map<string, SectionOutline>();
+  for (const w of site.workTypes) {
+    const shapes = outs.filter((o) => layerType.get(o.layer) === w.code);
+    const secs = site.sections
+      .filter((s) => s.workType === w.code)
+      .sort((a, b) => a.sta[0] - b.sta[0]);
+    secs.forEach((s, i) => {
+      const o = shapes[i];
+      if (o) out.set(s.id, o.pts);
+    });
+  }
+  return out;
 }

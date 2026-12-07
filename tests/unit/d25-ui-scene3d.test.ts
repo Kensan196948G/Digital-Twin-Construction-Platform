@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { boxFaces, buildScene, viewVector } from '../../src/d25-ui/scene3d';
+import type { DxfEntity } from '../../src/d25';
+import {
+  assignOutlines,
+  boxFaces,
+  buildScene,
+  outlineFaces,
+  viewVector,
+} from '../../src/d25-ui/scene3d';
 import { makeSite } from './d25-fixture';
 
 describe('d25-ui scene3d（3D表示の計算）', () => {
@@ -59,6 +66,69 @@ describe('d25-ui scene3d（DXF輪郭の押し出し・方式A）', () => {
     const polys = outlineScene(outlinesOf([sq('A', true)]));
     expect(polys.length).toBeGreaterThan(0);
     expect(polys.length).toBeLessThan(6);
+    expect(
+      polys.every((p) => p.pts.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y))),
+    ).toBe(true);
+  });
+});
+
+describe('d25-ui scene3d（DXF輪郭の押し出し）', () => {
+  const sq: Array<[number, number]> = [
+    [100, 50],
+    [110, 50],
+    [110, 60],
+    [100, 60],
+  ];
+
+  it('輪郭は区分の測点始点へ平行移動して押し出される（側面4＋上下面2）', () => {
+    const f = outlineFaces(sq, [20, 40], 100) as NonNullable<ReturnType<typeof outlineFaces>>;
+    expect(f).toHaveLength(6);
+    const xs = f.flatMap((x) => x.verts.map((v) => v[0]));
+    const ys = f.flatMap((x) => x.verts.map((v) => v[1]));
+    expect(Math.min(...xs)).toBeCloseTo(20, 6);
+    expect(Math.min(...ys)).toBeCloseTo(0, 6);
+    expect(Math.max(...f.flatMap((x) => x.verts.map((v) => v[2])))).toBeCloseTo(5, 6);
+  });
+
+  it('3点未満・面積0の輪郭は undefined（箱へ戻す）', () => {
+    expect(
+      outlineFaces(
+        [
+          [0, 0],
+          [1, 1],
+        ],
+        [0, 1],
+        50,
+      ),
+    ).toBeUndefined();
+    expect(
+      outlineFaces(
+        [
+          [0, 0],
+          [1, 1],
+          [2, 2],
+        ],
+        [0, 1],
+        50,
+      ),
+    ).toBeUndefined();
+  });
+
+  it('DXFの閉じた輪郭を、工種が一致するレイヤから測点順の区分へ割り当てる', () => {
+    const site = makeSite();
+    const ents: DxfEntity[] = [
+      { type: 'LWPOLYLINE', layer: '法覆護岸', pts: sq, closed: true },
+      { type: 'LWPOLYLINE', layer: '法覆護岸', pts: sq, closed: false },
+      { type: 'LWPOLYLINE', layer: 'その他', pts: sq, closed: true },
+    ];
+    const m = assignOutlines(site, ents, { その他: 'XXX' });
+    expect([...m.keys()]).toEqual(['R01-RVT-A']);
+    expect(assignOutlines(site, [], {}).size).toBe(0);
+  });
+
+  it('輪郭を渡したシーンは有限な座標で描かれる', () => {
+    const polys = buildScene(makeSite(), 2, 0.6, 0.5, new Map([['R01-RVT-A', sq]]));
+    expect(polys.length).toBeGreaterThan(0);
     expect(
       polys.every((p) => p.pts.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y))),
     ).toBe(true);
