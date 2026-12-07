@@ -3,6 +3,11 @@ import type { DxfEntity } from '../../src/d25';
 import {
   assignOutlines,
   boxFaces,
+  clampPitch,
+  dragView,
+  legendItems,
+  PITCH_MAX,
+  PITCH_MIN,
   buildScene,
   outlineFaces,
   viewVector,
@@ -132,5 +137,34 @@ describe('d25-ui scene3d（DXF輪郭の押し出し）', () => {
     expect(
       polys.every((p) => p.pts.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y))),
     ).toBe(true);
+  });
+});
+
+describe('d25-ui scene3d（視点操作・凡例）', () => {
+  it('ドラッグで水平回転は0〜2πに折り返し、見下ろし角は範囲内に収まる', () => {
+    const a = dragView({ yaw: 6.2, pitch: 0.5 }, 20, 0);
+    expect(a.yaw).toBeGreaterThanOrEqual(0);
+    expect(a.yaw).toBeLessThan(Math.PI * 2);
+    expect(a.yaw).toBeCloseTo(6.4 - Math.PI * 2, 6);
+    expect(dragView({ yaw: 0.1, pitch: 0.5 }, -30, 0).yaw).toBeGreaterThan(5.9);
+    expect(dragView({ yaw: 0, pitch: 1.3 }, 0, 500).pitch).toBe(PITCH_MAX);
+    expect(dragView({ yaw: 0, pitch: 0.2 }, 0, -500).pitch).toBe(PITCH_MIN);
+  });
+
+  it('不正な見下ろし角（NaN）は既定値へ戻す', () => {
+    expect(clampPitch(Number.NaN)).toBe(0.5);
+  });
+
+  it('見下ろし角を変えるとシーンの投影が変わる', () => {
+    const site = makeSite();
+    const a = buildScene(site, 2, 0.6, 0.3)[0] as { pts: number[][] };
+    const b = buildScene(site, 2, 0.6, 1.2)[0] as { pts: number[][] };
+    expect(a.pts).not.toEqual(b.pts);
+  });
+
+  it('凡例は4状態を色つきで返す', () => {
+    const items = legendItems();
+    expect(items.map((i) => i.phase).sort()).toEqual(['done', 'pending', 'planned', 'wip']);
+    expect(items.every((i) => /^#[0-9A-F]{6}$/i.test(i.color) && i.label.length > 0)).toBe(true);
   });
 });

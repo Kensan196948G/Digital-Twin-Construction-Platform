@@ -29,7 +29,17 @@ import { demoSite } from './demo';
 import { BY_JA, scheduleView, type ScheduleView } from './schedule';
 import { BAND_JA, finalAssignment, layerRows, unresolved } from './layers';
 import { restoreFailed, restoreLocal, saveLocal } from './store';
-import { assignOutlines, buildScene, drawScene, outlineScene, outlinesOf } from './scene3d';
+import {
+  assignOutlines,
+  buildScene,
+  clampPitch,
+  dragView,
+  drawScene,
+  legendItems,
+  outlineScene,
+  outlinesOf,
+  type View,
+} from './scene3d';
 import { recordVideo, VIDEO_SIZE } from './video';
 import { currentMonth, totalMonths, twinRows, twinSvg } from './twin';
 
@@ -806,7 +816,7 @@ function resetSessionState(): void {
   st.chain = '未検証';
 }
 
-let yaw = 0.6;
+let view: View = { yaw: 0.6, pitch: 0.5 };
 
 function scene3dCard(m: number): HTMLElement {
   const outlines = assignOutlines(st.site, layers, learned);
@@ -818,25 +828,81 @@ function scene3dCard(m: number): HTMLElement {
     style: 'width:100%;max-width:800px;border-radius:8px',
   }) as HTMLCanvasElement;
   const ctx = canvas.getContext('2d');
-  if (ctx) drawScene(ctx, VIDEO_SIZE.w, VIDEO_SIZE.h, buildScene(st.site, m, yaw, 0.5, outlines));
+  const redraw = (): void => {
+    if (ctx)
+      drawScene(
+        ctx,
+        VIDEO_SIZE.w,
+        VIDEO_SIZE.h,
+        buildScene(st.site, m, view.yaw, view.pitch, outlines),
+      );
+  };
+  redraw();
   const rot = h('input', {
     type: 'range',
     min: '0',
     max: '628',
-    value: String(Math.round(yaw * 100)),
+    value: String(Math.round(view.yaw * 100)),
     'aria-label': '回転',
   }) as HTMLInputElement;
+  const tilt = h('input', {
+    type: 'range',
+    min: '10',
+    max: '140',
+    value: String(Math.round(view.pitch * 100)),
+    'aria-label': '見下ろし角',
+  }) as HTMLInputElement;
+  const sync = (): void => {
+    rot.value = String(Math.round(view.yaw * 100));
+    tilt.value = String(Math.round(view.pitch * 100));
+    redraw();
+  };
   rot.addEventListener('input', () => {
-    yaw = Number(rot.value) / 100;
-    render();
-    document.querySelector<HTMLElement>('input[aria-label="回転"]')?.focus();
+    view = { ...view, yaw: Number(rot.value) / 100 };
+    redraw();
   });
+  tilt.addEventListener('input', () => {
+    view = { ...view, pitch: clampPitch(Number(tilt.value) / 100) };
+    redraw();
+  });
+  let last: { x: number; y: number } | null = null;
+  canvas.style.cursor = 'grab';
+  canvas.style.touchAction = 'none';
+  canvas.addEventListener('pointerdown', (e) => {
+    last = { x: e.clientX, y: e.clientY };
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!last) return;
+    view = dragView(view, e.clientX - last.x, e.clientY - last.y);
+    last = { x: e.clientX, y: e.clientY };
+    sync();
+  });
+  const end = (): void => {
+    last = null;
+  };
+  canvas.addEventListener('pointerup', end);
+  canvas.addEventListener('pointercancel', end);
+  const legend = h(
+    'div',
+    { class: 'form', 'aria-label': '凡例' },
+    ...legendItems().map((l) =>
+      h(
+        'span',
+        {},
+        h('span', {
+          style: `display:inline-block;width:12px;height:12px;margin-right:4px;border:1px solid #12304A;background:${l.color}`,
+        }),
+        l.label,
+      ),
+    ),
+  );
   const rec = h(
     'button',
     {
       class: 'btn no',
       onclick: () =>
-        void recordVideo(st.site, yaw, outlines).then((blob) => {
+        void recordVideo(st.site, view, outlines).then((blob) => {
           if (!blob) {
             st.msg = 'この環境では動画を書き出せません。';
             render();
@@ -856,13 +922,14 @@ function scene3dCard(m: number): HTMLElement {
     { class: 'card' },
     h('h3', {}, `3D（${m}か月目）`),
     canvas,
-    h('div', { class: 'form' }, h('span', {}, '回転'), rot, rec),
+    legend,
+    h('div', { class: 'form' }, h('span', {}, '回転'), rot, h('span', {}, '見下ろし'), tilt, rec),
     h(
       'p',
       { class: 'note' },
       outlines.size > 0
         ? `図面（DXF）の閉じた輪郭${outlines.size}区分を押し出しています（高さ＝進捗。輪郭のない区分は箱）。動画は1か月目から最終月まで録画します。`
-        : '断面は幅×高さの簡易な箱です（高さ＝進捗）。SCR-01でDXFを読むと閉じた輪郭を押し出します。動画は1か月目から最終月まで録画します。',
+        : 'ドラッグでも視点を動かせます。断面は幅×高さの簡易な箱です（高さ＝進捗）。SCR-01でDXFを読むと閉じた輪郭を押し出します。動画は1か月目から最終月まで録画します。',
     ),
   );
 }

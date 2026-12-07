@@ -9,7 +9,7 @@ import {
   type Site,
 } from '../d25';
 import { layerRows } from './layers';
-import { PHASE_COLOR, twinRows } from './twin';
+import { PHASE_COLOR, PHASE_JA, twinRows } from './twin';
 
 export interface Poly {
   /** 画面座標（-1〜1に正規化前の相対値） */
@@ -207,4 +207,34 @@ export function assignOutlines(
     });
   }
   return out;
+}
+
+export interface View {
+  /** 水平回転（ラジアン、0〜2π） */
+  yaw: number;
+  /** 見下ろし角（ラジアン、PITCH_MIN〜PITCH_MAX） */
+  pitch: number;
+}
+
+export const PITCH_MIN = 0.1;
+export const PITCH_MAX = 1.4;
+const TWO_PI = Math.PI * 2;
+
+export function clampPitch(pitch: number): number {
+  return Math.min(PITCH_MAX, Math.max(PITCH_MIN, Number.isFinite(pitch) ? pitch : 0.5));
+}
+
+/** ドラッグ量(px)から視点を更新する。右へ引くと水平に回り、下へ引くと見下ろしが深くなる。 */
+export function dragView(view: View, dx: number, dy: number, rate = 0.01): View {
+  const yaw = (((view.yaw + dx * rate) % TWO_PI) + TWO_PI) % TWO_PI;
+  return { yaw, pitch: clampPitch(view.pitch + dy * rate) };
+}
+
+/** 凡例（状態の色と名前）。3D・2Dで共通の PHASE_COLOR / PHASE_JA から作る。 */
+export function legendItems(): Array<{ phase: Phase; label: string; color: string }> {
+  return (Object.keys(PHASE_COLOR) as Phase[]).map((phase) => ({
+    phase,
+    label: PHASE_JA[phase],
+    color: PHASE_COLOR[phase],
+  }));
 }
