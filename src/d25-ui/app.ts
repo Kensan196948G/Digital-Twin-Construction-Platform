@@ -1,4 +1,7 @@
 import {
+  decodeText,
+  parseDxf,
+  type DxfEntity,
   allocate,
   approve,
   calc,
@@ -21,6 +24,7 @@ import {
   type Site,
 } from '../d25';
 import { demoSite } from './demo';
+import { BAND_JA, layerRows } from './layers';
 import { restoreLocal, saveLocal } from './store';
 import { currentMonth, totalMonths, twinRows, twinSvg } from './twin';
 
@@ -333,9 +337,71 @@ function workflow(): HTMLElement {
       h(
         'p',
         { class: 'note' },
-        'データはこの端末の中だけで処理します。AI推定・3D下書きの画面は次段で実装します。',
+        'データはこの端末の中だけで処理します。3D下書きの画面は次段で実装します。',
       ),
     ),
+    dxfCard(),
+  );
+}
+
+let layers: DxfEntity[] = [];
+const learned: Record<string, string> = {};
+
+/** 図面（DXF）を読み、レイヤごとのAI推定と担当者の直しを表示する。 */
+function dxfCard(): HTMLElement {
+  const input = h('input', {
+    type: 'file',
+    accept: '.dxf',
+    'aria-label': '図面（DXF）を開く',
+  }) as HTMLInputElement;
+  input.addEventListener('change', () => {
+    const f = input.files?.[0];
+    if (!f) return;
+    void f.arrayBuffer().then((buf) => {
+      try {
+        layers = parseDxf(decodeText(new Uint8Array(buf)).text).entities;
+        st.msg = '';
+      } catch (e) {
+        layers = [];
+        st.msg =
+          e instanceof D25Error ? `${e.message}（${e.code}）` : '図面を読み込めませんでした。';
+      }
+      render();
+    });
+  });
+  const rows = layerRows(st.site, layers, learned).map((r) => {
+    const pick = h(
+      'select',
+      { 'aria-label': `${r.layer}の工種` },
+      h('option', { value: '' }, '未選択'),
+      ...st.site.workTypes.map((w) => {
+        const o = h('option', { value: w.code }, `${w.code} ${w.name}`);
+        if (w.code === r.estimate.code) o.setAttribute('selected', '');
+        return o;
+      }),
+    );
+    pick.addEventListener('change', () => {
+      const v = (pick as HTMLSelectElement).value;
+      if (v) learned[r.layer] = v;
+      else delete learned[r.layer];
+      render();
+    });
+    return [
+      r.layer,
+      String(r.entities),
+      r.estimate.confidence.toFixed(2),
+      BAND_JA[r.estimate.band],
+      r.estimate.why.join('、'),
+      pick,
+    ];
+  });
+  return h(
+    'div',
+    { class: 'card' },
+    h('h3', {}, 'AIの下ごしらえ（図面のレイヤ→工種）'),
+    h('div', { class: 'form' }, input),
+    table(['レイヤ', '図形数', '信頼度', '帯', '根拠', '工種（直せます）'], rows),
+    h('p', { class: 'note' }, '直した結果はこの画面の間だけ学習します。DXF（ASCII）のみ対応です。'),
   );
 }
 
