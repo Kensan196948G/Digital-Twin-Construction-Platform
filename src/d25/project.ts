@@ -39,6 +39,7 @@ const siteSchema = O({
       sta: z.tuple([z.number(), z.number()]).refine(([a, b]) => a <= b),
       qty: num,
       unit,
+      evRule: z.enum(['qty', 'zero100', 'fifty']).optional(),
     }),
   ),
   budget: O({

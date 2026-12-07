@@ -118,7 +118,7 @@ export function makeBaseline(
 
 /** 承認済みの出来形だけから区分のEV率（0〜100）を求める。pending/rejected は入れない。 */
 export function evRate(site: Site, s: Section): number {
-  const rule = site.workTypes.find((w) => w.code === s.workType)?.rule ?? 'qty';
+  const rule = s.evRule ?? site.workTypes.find((w) => w.code === s.workType)?.rule ?? 'qty';
   const done = site.progress.filter((p) => p.sectionId === s.id && p.state === 'approved');
   if (rule === 'zero100') return done.some((p) => p.event === 'complete') ? 100 : 0;
   if (rule === 'fifty') {

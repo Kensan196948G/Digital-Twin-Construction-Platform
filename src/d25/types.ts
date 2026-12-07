@@ -30,6 +30,8 @@ export interface Section {
   sta: [number, number];
   qty: number;
   unit: Unit;
+  /** 施工区分単位のEV規則の上書き（REQ-F-12）。未指定なら工種の規則 */
+  evRule?: EvRule;
   ifcClass?: string;
   modelVer?: string;
 }
