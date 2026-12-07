@@ -23,6 +23,7 @@ import {
   type Role,
   type Site,
 } from '../d25';
+import { applyRates } from './alloc';
 import { demoSite } from './demo';
 import { BAND_JA, layerRows } from './layers';
 import { restoreLocal, saveLocal } from './store';
@@ -500,6 +501,53 @@ function reallocate(itemId: string, method: 'length' | 'qty'): void {
   render();
 }
 
+/** 入力途中の値（エラーで再描画しても消さない）。 */
+const draft: Record<string, string> = {};
+
+function manualRates(item: Site['budget']['items'][number]): HTMLElement {
+  const s = st.site;
+  const inputs = s.sections.map((sec) => {
+    const cur = s.budget.allocations.find((a) => a.itemId === item.id && a.sectionId === sec.id);
+    const key = `${item.id}/${sec.id}`;
+    const el = h('input', {
+      type: 'number',
+      min: '0',
+      max: '100',
+      step: '0.1',
+      value: draft[key] ?? String(cur?.rate ?? 0),
+      'aria-label': `${item.code} ${sec.id} の按分（%）`,
+    }) as HTMLInputElement;
+    el.addEventListener('input', () => {
+      draft[key] = el.value;
+    });
+    return el;
+  });
+  const apply = h(
+    'button',
+    {
+      class: 'btn pri',
+      onclick: () => {
+        const rates: Record<string, number> = {};
+        s.sections.forEach((sec, i) => {
+          rates[sec.id] = Number(inputs[i]?.value ?? 0);
+        });
+        const r = applyRates(s, item.id, rates);
+        if (r.ok) {
+          for (const k of Object.keys(draft)) delete draft[k];
+          st.site = r.site;
+          st.msg = '';
+          void saveLocal(st.site);
+        } else {
+          st.msg = r.error;
+        }
+        render();
+      },
+    },
+    '按分を適用',
+  );
+  return h('div', { class: 'form' }, h('span', {}, `${item.code} 手入力（%）`), ...inputs, apply);
+}
+
 function linkScreen(): HTMLElement {
   const s = st.site;
   const rows = s.budget.allocations.map((a) => {
@@ -532,6 +580,7 @@ function linkScreen(): HTMLElement {
       { class: 'note' },
       '最大剰余法で合計100%に揃えます。AI推定の確認画面は次段で実装します。',
     ),
+    ...s.budget.items.filter((i) => i.inScope).map(manualRates),
   );
 }
 
