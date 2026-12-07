@@ -28,7 +28,7 @@ import { applyRates } from './alloc';
 import { demoSite } from './demo';
 import { BAND_JA, finalAssignment, layerRows, unresolved } from './layers';
 import { restoreLocal, saveLocal } from './store';
-import { buildScene, drawScene } from './scene3d';
+import { buildScene, drawScene, outlineScene, outlinesOf } from './scene3d';
 import { recordVideo, VIDEO_SIZE } from './video';
 import { currentMonth, totalMonths, twinRows, twinSvg } from './twin';
 
@@ -351,6 +351,34 @@ function workflow(): HTMLElement {
 let layers: DxfEntity[] = [];
 const learned: Record<string, string> = {};
 
+/** 図面の閉じた輪郭を押し出して3Dで見せる（方式A・高さは推定の3m）。 */
+function outlineCard(): HTMLElement {
+  const outs = outlinesOf(layers);
+  if (outs.length === 0) {
+    return h(
+      'p',
+      { class: 'note' },
+      '閉じた輪郭（閉じた折れ線）が図面にないため、3D下書きは作れません。',
+    );
+  }
+  const canvas = h('canvas', {
+    width: String(VIDEO_SIZE.w),
+    height: String(VIDEO_SIZE.h),
+    role: 'img',
+    'aria-label': `図面の輪郭${outs.length}件の3D下書き`,
+    style: 'width:100%;max-width:800px;border-radius:8px',
+  }) as HTMLCanvasElement;
+  const ctx = canvas.getContext('2d');
+  if (ctx) drawScene(ctx, VIDEO_SIZE.w, VIDEO_SIZE.h, outlineScene(outs));
+  return h(
+    'div',
+    {},
+    h('h3', {}, `3D下書き（輪郭${outs.length}件・方式A）`),
+    canvas,
+    h('p', { class: 'note' }, '高さは仮に3mとした推定値です。確認して直してから確定してください。'),
+  );
+}
+
 async function confirmLayers(assignment: Record<string, string> | null): Promise<void> {
   if (!assignment) return;
   const s = st.site;
@@ -439,6 +467,7 @@ function dxfCard(): HTMLElement {
       ),
     ),
     h('p', { class: 'note' }, '直した結果はこの画面の間だけ学習します。DXF（ASCII）のみ対応です。'),
+    outlineCard(),
   );
 }
 

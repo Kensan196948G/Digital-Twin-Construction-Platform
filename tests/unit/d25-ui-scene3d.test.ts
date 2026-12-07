@@ -34,3 +34,33 @@ describe('d25-ui scene3d（3D表示の計算）', () => {
     ).toBe(true);
   });
 });
+
+import { outlineScene, outlinesOf } from '../../src/d25-ui/scene3d';
+
+describe('d25-ui scene3d（DXF輪郭の押し出し・方式A）', () => {
+  const sq = (layer: string, closed: boolean) => ({
+    type: 'LWPOLYLINE' as const,
+    layer,
+    closed,
+    pts: [
+      [0, 0],
+      [10, 0],
+      [10, 5],
+      [0, 5],
+    ] as Array<[number, number]>,
+  });
+
+  it('閉じた折れ線だけを輪郭として取り出す', () => {
+    const o = outlinesOf([sq('A', true), sq('B', false)]);
+    expect(o.map((x) => x.layer)).toEqual(['A']);
+  });
+
+  it('輪郭の押し出しは裏面を捨てて有限な座標を返す', () => {
+    const polys = outlineScene(outlinesOf([sq('A', true)]));
+    expect(polys.length).toBeGreaterThan(0);
+    expect(polys.length).toBeLessThan(6);
+    expect(
+      polys.every((p) => p.pts.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y))),
+    ).toBe(true);
+  });
+});

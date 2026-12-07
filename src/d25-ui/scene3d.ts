@@ -1,4 +1,13 @@
-import { extrude, visibleFaces, type Face, type Phase, type Site } from '../d25';
+import {
+  extrude,
+  extrudePlan,
+  polygonArea,
+  visibleFaces,
+  type DxfEntity,
+  type Face,
+  type Phase,
+  type Site,
+} from '../d25';
 import { PHASE_COLOR, twinRows } from './twin';
 
 export interface Poly {
@@ -93,4 +102,45 @@ export function drawScene(
     ctx.lineWidth = 1;
     ctx.stroke();
   }
+}
+
+export interface Outline {
+  layer: string;
+  pts: Array<[number, number]>;
+}
+
+/** DXFの閉じた折れ線（3点以上）を平面輪郭として取り出す。面積0の輪郭は捨てる。 */
+export function outlinesOf(entities: readonly DxfEntity[]): Outline[] {
+  const out: Outline[] = [];
+  for (const e of entities) {
+    if ((e.type === 'LWPOLYLINE' || e.type === 'POLYLINE') && e.closed && e.pts.length >= 3) {
+      if (polygonArea(e.pts) > 0) out.push({ layer: e.layer, pts: e.pts });
+    }
+  }
+  return out;
+}
+
+/** 輪郭を高さ height(m、既定3m＝推定値)で押し出した3Dシーン（方式A）。 */
+export function outlineScene(
+  outlines: readonly Outline[],
+  height = 3,
+  yaw = 0.6,
+  pitch = 0.5,
+): Poly[] {
+  const v = viewVector(yaw, pitch);
+  const out: Poly[] = [];
+  for (const o of outlines) {
+    const prism = extrudePlan(o.pts, 0, height);
+    for (const f of visibleFaces(prism.faces, v)) {
+      const depth =
+        f.verts.reduce((a, p) => a + p[0] * v[0] + p[1] * v[1] + p[2] * v[2], 0) / f.verts.length;
+      out.push({
+        pts: f.verts.map((p) => proj(p, yaw, pitch)),
+        fill: f.kind === 'side' ? '#8EC3E6' : '#BFDDF2',
+        depth,
+        sectionId: o.layer,
+      });
+    }
+  }
+  return out.sort((a, b) => a.depth - b.depth);
 }
