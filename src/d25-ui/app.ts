@@ -1,0 +1,419 @@
+import {
+  approve,
+  calc,
+  certainty,
+  D25Error,
+  exportProject,
+  judge,
+  loadProject,
+  recalc,
+  reject,
+  submit,
+  verifyChain,
+  type Actor,
+  type Kpi,
+  type Role,
+  type Site,
+} from '../d25';
+import { demoSite } from './demo';
+
+type Child = Node | string;
+type Attrs = Record<string, string | ((e: Event) => void)>;
+
+/** 利用者入力を innerHTML に渡さないための最小DOMヘルパー。 */
+export function h(tag: string, attrs: Attrs = {}, ...kids: Child[]): HTMLElement {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (typeof v === 'function') el.addEventListener(k.replace(/^on/, ''), v);
+    else el.setAttribute(k, v);
+  }
+  for (const c of kids) el.append(c);
+  return el;
+}
+
+const SCREENS = [
+  ['SCR-01', 'ワークフロー'],
+  ['SCR-02', 'ツイン'],
+  ['SCR-03', 'ダッシュボード'],
+  ['SCR-04', '出来形確定'],
+  ['SCR-05', '対策・再BL'],
+  ['SCR-06', '紐づけ'],
+  ['SCR-07', '監査ログ'],
+  ['SCR-08', '変遷'],
+] as const;
+
+const ROLES: Array<[Role, string]> = [
+  ['site-staff', '現場担当（起票）'],
+  ['owner', '工種責任者（承認）'],
+  ['viewer', '閲覧のみ'],
+];
+
+const LEVEL_JA = { good: '良好', warn: '注意', bad: '要対策' } as const;
+
+interface State {
+  site: Site;
+  screen: number;
+  role: Role;
+  user: string;
+  msg: string;
+  chain: string;
+}
+
+const st: State = {
+  site: demoSite(),
+  screen: 2,
+  role: 'site-staff',
+  user: '現場担当A',
+  msg: '',
+  chain: '未検証',
+};
+
+const root = (): HTMLElement => document.getElementById('app') as HTMLElement;
+const now = (): string => new Date().toISOString();
+const fmt = (v: number | null, d = 2): string => (v === null ? '—' : v.toFixed(d));
+const actor = (): Actor => ({ name: st.user, role: st.role });
+
+async function act(fn: () => Promise<Site>): Promise<void> {
+  try {
+    st.site = await fn();
+    st.msg = '';
+  } catch (e) {
+    st.msg = e instanceof D25Error ? `${e.message}（${e.code}）` : '処理に失敗しました。';
+  }
+  render();
+}
+
+function kpiCards(k: Kpi): HTMLElement {
+  const item = (l: string, v: string): HTMLElement =>
+    h('div', { class: 'card kpi' }, h('div', { class: 'l' }, l), h('div', { class: 'n' }, v));
+  return h(
+    'div',
+    { class: 'kpis' },
+    item('BAC', fmt(k.bac, 0)),
+    item('PV', fmt(k.pv, 0)),
+    item('EV', fmt(k.ev, 0)),
+    item('AC', fmt(k.ac, 0)),
+    item('SPI', fmt(k.spi)),
+    item('CPI', fmt(k.cpi)),
+  );
+}
+
+function table(head: string[], rows: Child[][]): HTMLElement {
+  return h(
+    'table',
+    {},
+    h('tr', {}, ...head.map((x) => h('th', {}, x))),
+    ...rows.map((r) => h('tr', {}, ...r.map((c) => h('td', {}, c)))),
+  );
+}
+
+function sCurve(site: Site): HTMLElement {
+  const bl = site.baselines.find((b) => b.ver === site.versions.baseline);
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 400 160');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'PVの累計推移');
+  if (bl) {
+    const months = [...new Set(bl.rows.map((r) => r.m))].sort((a, b) => a - b);
+    const tot = months.map((m) => bl.rows.filter((r) => r.m === m).reduce((s, r) => s + r.pv, 0));
+    const max = Math.max(1, ...tot);
+    const pts = tot.map(
+      (v, i) => `${20 + (i * 360) / Math.max(1, tot.length - 1)},${140 - (v / max) * 120}`,
+    );
+    const pl = document.createElementNS(ns, 'polyline');
+    pl.setAttribute('points', pts.join(' '));
+    pl.setAttribute('fill', 'none');
+    pl.setAttribute('stroke', '#2B78C5');
+    pl.setAttribute('stroke-width', '3');
+    svg.append(pl);
+  }
+  return h(
+    'div',
+    { class: 'card' },
+    h('h3', {}, 'PV（基準線の累計・百万円）'),
+    svg as unknown as Node,
+  );
+}
+
+function dashboard(): HTMLElement {
+  const k = calc(st.site);
+  const j = judge(k);
+  return h(
+    'div',
+    { class: 'col' },
+    kpiCards(k),
+    h(
+      'div',
+      { class: 'card' },
+      h('h3', {}, `判定：${LEVEL_JA[j.level]}`),
+      h('div', {}, `標準EAC ${fmt(k.eac.std, 1)} ／ TCPI ${fmt(k.tcpi)} ／ VAC ${fmt(k.vac, 1)}`),
+      h('span', { class: 'tag' }, certainty(k)),
+    ),
+    sCurve(st.site),
+  );
+}
+
+function progressScreen(): HTMLElement {
+  const s = st.site;
+  const sel = h(
+    'select',
+    { id: 'sec', 'aria-label': '施工区分' },
+    ...s.sections.map((x) => h('option', { value: x.id }, x.id)),
+  );
+  const kind = h(
+    'select',
+    { 'aria-label': '証跡の種類' },
+    h('option', { value: 'photo' }, '写真'),
+    h('option', { value: 'inspection' }, '検測'),
+    h('option', { value: 'report' }, '日報'),
+  );
+  const memo = h('input', {
+    type: 'text',
+    placeholder: '証跡メモ（必須）',
+    'aria-label': '証跡メモ',
+  });
+  const qty = h('input', {
+    id: 'qty',
+    type: 'number',
+    min: '0',
+    value: '0',
+    'aria-label': '出来形数量',
+  });
+  const ev = h(
+    'select',
+    { id: 'ev', 'aria-label': '事象' },
+    h('option', { value: 'quantity' }, '数量'),
+    h('option', { value: 'start' }, '着手'),
+    h('option', { value: 'complete' }, '完了'),
+  );
+  const submitBtn = h(
+    'button',
+    {
+      class: 'btn pri',
+      onclick: () =>
+        void act(() =>
+          submit(s, actor(), {
+            id: `P${s.progress.length + 1}-${Date.now()}`,
+            sectionId: (sel as HTMLSelectElement).value,
+            event: (ev as HTMLSelectElement).value as 'start' | 'complete' | 'quantity',
+            qty: Number((qty as HTMLInputElement).value),
+            evidence: {
+              kind: (kind as HTMLSelectElement).value,
+              memo: (memo as HTMLInputElement).value,
+            },
+            at: now(),
+          }),
+        ),
+    },
+    '起票する',
+  );
+  const rows = s.progress.map((p) => {
+    const ops: Child[] = [];
+    if (p.state === 'pending') {
+      ops.push(
+        h(
+          'button',
+          { class: 'btn ok', onclick: () => void act(() => approve(s, actor(), p.id, now())) },
+          '承認',
+        ),
+        h(
+          'button',
+          {
+            class: 'btn no',
+            onclick: () => void act(() => reject(s, actor(), p.id, now(), '差戻し')),
+          },
+          '却下',
+        ),
+      );
+    }
+    return [p.sectionId, p.event, String(p.qty), p.state, p.by, h('span', {}, ...ops)];
+  });
+  return h(
+    'div',
+    { class: 'col' },
+    h(
+      'div',
+      { class: 'card' },
+      h('h3', {}, '出来形の起票'),
+      h('div', { class: 'form' }, sel, ev, qty, kind, memo, submitBtn),
+      h(
+        'p',
+        { class: 'note' },
+        '二人制：起票者本人は承認できません。右上で利用者を切り替えて試せます。EVは承認済みの進捗だけから計算します。',
+      ),
+    ),
+    h(
+      'div',
+      { class: 'card' },
+      h('h3', {}, '申請一覧'),
+      table(['区分', '事象', '数量', '状態', '起票', '操作'], rows),
+    ),
+  );
+}
+
+function auditScreen(): HTMLElement {
+  const rows = [...st.site.audit]
+    .reverse()
+    .map((a) => [String(a.seq), a.at, a.type, a.target ?? '', a.actor, a.hash.slice(0, 8)]);
+  return h(
+    'div',
+    { class: 'col' },
+    h(
+      'div',
+      { class: 'card' },
+      h('h3', {}, `ハッシュ連鎖：${st.chain}`),
+      h('button', { class: 'btn pri', onclick: () => void verify() }, '連鎖を検証'),
+      h('p', { class: 'note' }, '既知の限界：末尾の記録の丸ごと削除は検知できません。'),
+    ),
+    h('div', { class: 'card' }, table(['#', '日時', '操作', '対象', '利用者', 'ハッシュ'], rows)),
+  );
+}
+
+async function verify(): Promise<void> {
+  const bad = await verifyChain(st.site.audit);
+  st.chain = bad === null ? `整合（${st.site.audit.length}件）` : `不整合（連番${bad}）`;
+  render();
+}
+
+function workflow(): HTMLElement {
+  const input = h('input', {
+    type: 'file',
+    accept: '.json,application/json',
+    'aria-label': 'プロジェクトJSONを開く',
+  });
+  input.addEventListener('change', () => {
+    const f = (input as HTMLInputElement).files?.[0];
+    if (!f) return;
+    void f.text().then(async (t) => {
+      try {
+        const r = await loadProject(JSON.parse(t));
+        st.site = r.site;
+        st.msg = r.warnings.length ? `警告 ${r.warnings.length}件（W-LNK-001）` : '';
+      } catch (e) {
+        st.msg = e instanceof D25Error ? `${e.message}（${e.code}）` : '読み込めませんでした。';
+      }
+      render();
+    });
+  });
+  const save = h(
+    'button',
+    {
+      class: 'btn pri',
+      onclick: () => {
+        const a = h('a', {
+          href: URL.createObjectURL(
+            new Blob([exportProject(st.site)], { type: 'application/json' }),
+          ),
+          download: `${st.site.site.code}.d25.json`,
+        });
+        a.click();
+      },
+    },
+    'JSONとして保存',
+  );
+  return h(
+    'div',
+    { class: 'col' },
+    h(
+      'div',
+      { class: 'card' },
+      h('h3', {}, '取り込み・保存（通信なし）'),
+      h('div', { class: 'form' }, input, save),
+      h(
+        'p',
+        { class: 'note' },
+        'データはこの端末の中だけで処理します。AI推定・3D下書きの画面は次段で実装します。',
+      ),
+    ),
+  );
+}
+
+function simple(title: string, body: string): HTMLElement {
+  return h('div', { class: 'card' }, h('h3', {}, title), h('p', { class: 'note' }, body));
+}
+
+function body(): HTMLElement {
+  switch (st.screen) {
+    case 0:
+      return workflow();
+    case 2:
+      return dashboard();
+    case 3:
+      return progressScreen();
+    case 6:
+      return auditScreen();
+    case 4:
+      return simple('対策・再ベースライン', 'ドメイン関数は実装済み。画面は次段で実装します。');
+    case 5:
+      return simple('数量・予算の紐づけ', 'ドメイン関数は実装済み。画面は次段で実装します。');
+    default:
+      return simple(SCREENS[st.screen]?.[1] ?? '', '3D・4D表示と変遷は次段で実装します。');
+  }
+}
+
+function render(): void {
+  const roleSel = h(
+    'select',
+    {
+      'aria-label': '利用者の役割',
+      onchange: (e) => {
+        const v = (e.target as HTMLSelectElement).value as Role;
+        st.role = v;
+        st.user = v === 'site-staff' ? '現場担当A' : v === 'owner' ? '工種責任者B' : '閲覧者C';
+        render();
+      },
+    },
+    ...ROLES.map(([v, l]) => {
+      const o = h('option', { value: v }, l);
+      if (v === st.role) o.setAttribute('selected', '');
+      return o;
+    }),
+  );
+  const menu = h(
+    'nav',
+    { class: 'menu', 'aria-label': '画面メニュー' },
+    h('div', { class: 'logo' }, 'Drawing-to-5D'),
+    ...SCREENS.map(([id, name], i) =>
+      h(
+        'button',
+        {
+          class: `mi${i === st.screen ? ' on' : ''}`,
+          onclick: () => {
+            st.screen = i;
+            render();
+          },
+        },
+        `${id} ${name}`,
+      ),
+    ),
+    h('div', { class: 'note' }, 'オフライン動作中・架空データ'),
+  );
+  const top = h(
+    'header',
+    { class: 'top' },
+    h('b', {}, SCREENS[st.screen]?.[1] ?? ''),
+    h('span', {}, `${st.site.site.name} ／ 基準日 ${st.site.site.asOf}`),
+    h('span', { class: 'sp' }),
+    roleSel,
+    h(
+      'button',
+      { class: 'btn pri', onclick: () => void act(() => recalc(st.site, actor(), now())) },
+      '再計算',
+    ),
+  );
+  const main = h(
+    'main',
+    { class: 'main' },
+    top,
+    h(
+      'section',
+      { class: 'center' },
+      st.msg ? h('div', { class: 'err', role: 'alert' }, st.msg) : '',
+      body(),
+    ),
+  );
+  root().replaceChildren(menu, main);
+}
+
+render();
