@@ -225,20 +225,20 @@ pnpm dev:web
 
 ## ✅ 検証状況（2026-12-06 時点）
 
-| 検査                       |     結果      | 証拠                                                                                                            |
-| -------------------------- | :-----------: | --------------------------------------------------------------------------------------------------------------- |
-| TypeScript 型検査          |      ✅       | `tsc --noEmit`                                                                                                  |
-| ESLint                     |  ✅ 0 errors  | `eslint .`                                                                                                      |
-| Prettier                   |      ✅       | `prettier --check .`                                                                                            |
-| Unit テスト                |   ✅ 17/17    | `tests/unit/evm.test.ts`                                                                                        |
-| Integration テスト         |   ✅ 36/36    | PostgreSQL 12 + SQLite 12 + D1アダプタ 12（`tests/integration/api.test.ts`）                                    |
-| Production build           |      ✅       | Vite + esbuild（`dist/`）                                                                                       |
-| Secret scan                | ✅ 0 findings | `scripts/secret-scan.mjs`                                                                                       |
-| 実ブラウザ E2E             | ✅ 25ステップ | Chrome + Playwright、[スクリーンショット](docs/evidence/e2e/)                                                   |
-| OpenDesign anti-slop lint  | ✅ 0 findings | `docs/design/ui-mockup.html`                                                                                    |
-| Previewスモーク（dry-run） |   ✅ 12/12    | `scripts/preview-smoke.mjs`（Preview実行は未実施）                                                              |
-| Cloudflare Preview         |  ✅ 配備済み  | 旧MVPは `evm-stg` に Cloudflare Access 保護付きで配備（未認証は Access ログインへ 302）。実動作の再確認は未実施 |
-| GitHub Actions CI          |   🚧 未設定   | 同上（workflow書込が拒否）                                                                                      |
+| 検査                       |     結果      | 証拠                                                                                                                       |
+| -------------------------- | :-----------: | -------------------------------------------------------------------------------------------------------------------------- |
+| TypeScript 型検査          |      ✅       | `tsc --noEmit`                                                                                                             |
+| ESLint                     |  ✅ 0 errors  | `eslint .`                                                                                                                 |
+| Prettier                   |      ✅       | `prettier --check .`                                                                                                       |
+| Unit テスト                |   ✅ 17/17    | `tests/unit/evm.test.ts`                                                                                                   |
+| Integration テスト         |   ✅ 36/36    | PostgreSQL 12 + SQLite 12 + D1アダプタ 12（`tests/integration/api.test.ts`）                                               |
+| Production build           |      ✅       | Vite + esbuild（`dist/`）                                                                                                  |
+| Secret scan                | ✅ 0 findings | `scripts/secret-scan.mjs`                                                                                                  |
+| 実ブラウザ E2E             | ✅ 25ステップ | Chrome + Playwright、[スクリーンショット](docs/evidence/e2e/)                                                              |
+| OpenDesign anti-slop lint  | ✅ 0 findings | `docs/design/ui-mockup.html`                                                                                               |
+| Previewスモーク（dry-run） |   ✅ 12/12    | `scripts/preview-smoke.mjs`（Preview実行は未実施）                                                                         |
+| Cloudflare Preview         |  ✅ 配備済み  | 旧MVPは `evm-stg` に Cloudflare Access 保護付きで配備（未認証は Access ログインへ 302）。実動作の再確認は未実施            |
+| GitHub Actions CI          |  ✅ 設定済み  | `.github/workflows/ci.yml`（#14）。必須チェック `verify`（format・lint・型・unit・integration・build・secret scan・audit） |
 
 **E2Eで実際に操作したこと**: ログイン → ダッシュボード → 入力エラー → 完了確定の起票 → 承認 → EV 5.99億→6.24億 → **再読込しても保持** → 対策記録 → 再ベースライン v2 → 通信エラーと再試行 → 監査ログ → 紐づけ率90%。
 
@@ -247,7 +247,7 @@ pnpm dev:web
 ## 🚧 制限・ブロッカー（隠さない）
 
 - ✅ **Cloudflare Preview配備**: 旧MVPは `evm-stg` に Cloudflare Access 保護付きで配備されています（未認証アクセスが Access ログインへ 302 になることを確認）。Preview上の主要業務フローの実動作確認は **未実施**です。
-- 🚧 **GitHub Actions CI**: `.github/workflows/*` への書込も同じポリシーで拒否されるため、CIは未設定です。ローカルでは全品質ゲートを実行済みです。
+- ✅ **GitHub Actions CI**: `.github/workflows/ci.yml`（#14）で `verify` が動き、`main` の必須チェックになっています。`build:d25` は CI の検査に未追加です（`.github/workflows/**` は承認PRの対象）。
 - 🎨 **OpenDesign**: デーモン（7456）が `ECONNREFUSED` のため、フルのartifact生成・登録は未実行です。design direction（`tech-utility`）と、導入済みパッケージの anti-slop linter を直接使って設計・検査しました。
 - 🔐 **認証**: 単一利用者のパスワード。Entra ID SSO・多要素認証・ロール分離は未実装。
 - 🧱 **BIM連携**: IFC/CDEからの実取込は未実装。部材マスタはSeedの架空データ。
