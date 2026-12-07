@@ -176,6 +176,33 @@ describe('DXF（F-01）', () => {
     expect(r.entities[1]!.pts).toHaveLength(3);
     expect(r.entities[2]).toMatchObject({ text: '天端 TP+5.40', pts: [[1, 2]] });
   });
+  it('POLYLINE ヘッダのダミー点(0,0)を頂点に含めない', () => {
+    const r = parseDxf(
+      dxf([
+        ['0', 'POLYLINE'],
+        ['8', 'P'],
+        ['10', '0'],
+        ['20', '0'],
+        ['30', '0'],
+        ['70', '1'],
+        ['0', 'VERTEX'],
+        ['10', '-30000'],
+        ['20', '12000'],
+        ['0', 'VERTEX'],
+        ['10', '-29990'],
+        ['20', '12000'],
+        ['0', 'VERTEX'],
+        ['10', '-29990'],
+        ['20', '12005'],
+        ['0', 'SEQEND'],
+      ]),
+    );
+    expect(r.entities[0]!.pts).toEqual([
+      [-30000, 12000],
+      [-29990, 12000],
+      [-29990, 12005],
+    ]);
+  });
   it('POLYLINE は VERTEX の点を集める', () => {
     const r = parseDxf(
       dxf([

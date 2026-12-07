@@ -286,7 +286,9 @@ export function parseDxf(text: string): { entities: DxfEntity[]; skipped: number
       if (code === 8) cur.layer = val;
       else if (code === 1 || (code === 3 && cur.type === 'MTEXT'))
         cur.text = (cur.text ?? '') + val;
-      else if (code === 10 || code === 11) {
+      else if (cur.type === 'POLYLINE' && code >= 10 && code <= 30) {
+        // POLYLINEヘッダの10/20/30は仕様上のダミー点（常に0）。頂点はVERTEXから集める
+      } else if (code === 10 || code === 11) {
         const n = Number(val);
         if (Number.isFinite(n)) cur.pts.push([n, Number.NaN]);
       } else if (code === 20 || code === 21) {
