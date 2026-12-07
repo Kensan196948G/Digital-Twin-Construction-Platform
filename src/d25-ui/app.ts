@@ -6,7 +6,11 @@ import {
   exportProject,
   judge,
   loadProject,
+  rebaseline,
   recalc,
+  recordCountermeasure,
+  calcByWorkType,
+  levelStreak,
   reject,
   submit,
   verifyChain,
@@ -333,6 +337,124 @@ function simple(title: string, body: string): HTMLElement {
   return h('div', { class: 'card' }, h('h3', {}, title), h('p', { class: 'note' }, body));
 }
 
+function field(label: string, value = ''): HTMLInputElement {
+  return h('input', {
+    type: 'text',
+    'aria-label': label,
+    placeholder: label,
+    value,
+  }) as HTMLInputElement;
+}
+
+function actionScreen(): HTMLElement {
+  const s = st.site;
+  const cause = field('原因');
+  const action = field('対策');
+  const owner = field('責任者');
+  const due = field('期限 YYYY-MM-DD');
+  const decision = field('決定');
+  const rec = h(
+    'button',
+    {
+      class: 'btn pri',
+      onclick: () =>
+        void act(() =>
+          recordCountermeasure(s, actor(), {
+            id: `CM${(s.countermeasures?.length ?? 0) + 1}`,
+            cause: cause.value,
+            action: action.value,
+            owner: owner.value,
+            due: due.value,
+            decision: decision.value,
+            at: now(),
+          }),
+        ),
+    },
+    '対策を記録',
+  );
+  const ver = `v${s.baselines.length + 1}`;
+  const rebase = h(
+    'button',
+    { class: 'btn no', onclick: () => void act(() => rebaseline(s, actor(), ver, now())) },
+    `${ver}として再ベースライン（責任者のみ）`,
+  );
+  const rows = (s.countermeasures ?? []).map((c) => [
+    c.at.slice(0, 10),
+    c.cause,
+    c.action,
+    c.owner,
+    c.due,
+  ]);
+  return h(
+    'div',
+    { class: 'col' },
+    h(
+      'div',
+      { class: 'card' },
+      h('h3', {}, '対策の記録（責任者・費用担当）'),
+      h('div', { class: 'form' }, cause, action, owner, due, decision, rec),
+    ),
+    h(
+      'div',
+      { class: 'card' },
+      h('h3', {}, '再ベースライン'),
+      rebase,
+      h(
+        'p',
+        { class: 'note' },
+        `現行 ${s.versions.baseline}。実績をEVで固定し、残りを後ろ寄せに配分します。`,
+      ),
+    ),
+    h('div', { class: 'card' }, table(['日付', '原因', '対策', '責任者', '期限'], rows)),
+  );
+}
+
+function linkScreen(): HTMLElement {
+  const s = st.site;
+  const rows = s.budget.allocations.map((a) => {
+    const it = s.budget.items.find((i) => i.id === a.itemId);
+    return [it?.code ?? a.itemId, String(it?.amount ?? ''), a.sectionId, `${a.rate}%`, a.method];
+  });
+  return h(
+    'div',
+    { class: 'card' },
+    h('h3', {}, '予算項目と施工区分の按分（百万円）'),
+    table(['予算項目', '金額', '施工区分', '按分', '方式'], rows),
+    h('p', { class: 'note' }, '按分の編集と推定の確認は次段で実装します。'),
+  );
+}
+
+function historyScreen(): HTMLElement {
+  const by = calcByWorkType(st.site);
+  const rows = Object.entries(by).map(([code, k]) => {
+    const name = st.site.workTypes.find((w) => w.code === code)?.name ?? code;
+    return [name, fmt(k.spi), fmt(k.cpi), LEVEL_JA[judge(k).level]];
+  });
+  const sk = levelStreak(st.site.snapshots);
+  return h(
+    'div',
+    { class: 'col' },
+    h(
+      'div',
+      { class: 'card' },
+      h('h3', {}, '工種別の指標'),
+      table(['工種', 'SPI', 'CPI', '判定'], rows),
+    ),
+    h(
+      'div',
+      { class: 'card' },
+      h('h3', {}, '判定の継続'),
+      h(
+        'div',
+        {},
+        sk.days === 0
+          ? '保存されたスナップショットはまだありません。'
+          : `${LEVEL_JA[sk.level]}が${sk.days}日継続（${sk.since}から）`,
+      ),
+    ),
+  );
+}
+
 function body(): HTMLElement {
   switch (st.screen) {
     case 0:
@@ -344,9 +466,11 @@ function body(): HTMLElement {
     case 6:
       return auditScreen();
     case 4:
-      return simple('対策・再ベースライン', 'ドメイン関数は実装済み。画面は次段で実装します。');
+      return actionScreen();
     case 5:
-      return simple('数量・予算の紐づけ', 'ドメイン関数は実装済み。画面は次段で実装します。');
+      return linkScreen();
+    case 7:
+      return historyScreen();
     default:
       return simple(SCREENS[st.screen]?.[1] ?? '', '3D・4D表示と変遷は次段で実装します。');
   }
