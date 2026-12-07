@@ -13,6 +13,7 @@ Drawing-to-5D（仮称）: 2D図面・工程表・実行予算から、4D（工�
 
 1. `docs/spec/README.md`（文書一覧・実装の段階PR）
 2. `docs/spec/D25-REQ-001_requirements_V1.0.html`（要件・受入基準）
+   - `docs/spec/D25-BD-001_basic-design_V1.0.html`（基本設計: 構成・方式）
 3. `docs/spec/D25-DD-001_detailed-design_V1.0.html`（スキーマ・計算・状態遷移）
 4. `docs/spec/D25-UI-001_ui-design_V1.0.html`（画面・トークン）
 5. `README.md` / `docs/legacy-mvp/`（旧MVP。第2段階の参考）

@@ -5,16 +5,14 @@
 
 ## 文書一覧
 
-| 文書                                       | ファイル                                                                                       | 状態                                    |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------- | --------------------------------------- |
-| 要件定義書 D25-REQ-001                     | [D25-REQ-001_requirements_V1.0.html](D25-REQ-001_requirements_V1.0.html)                       | V1.0（WG検討用・案）                    |
-| 詳細設計仕様書 D25-DD-001                  | [D25-DD-001_detailed-design_V1.0.html](D25-DD-001_detailed-design_V1.0.html)                   | V1.0（WG検討用・案）                    |
-| UI設計書 D25-UI-001                        | [D25-UI-001_ui-design_V1.0.html](D25-UI-001_ui-design_V1.0.html)                               | V1.0（WG検討用・案）                    |
-| 統合構想 企画構想案                        | [D25-CONCEPT-001_integration-concept_V1.0.html](D25-CONCEPT-001_integration-concept_V1.0.html) | V1.0                                    |
-| 参考実装: 5D EVM Twin 土木版（オフライン） | [reference-5d-evm-twin-civil-offline.html](reference-5d-evm-twin-civil-offline.html)           | 実装の土台                              |
-| **基本設計書 D25-BD-001**                  | **未受領**                                                                                     | 受領待ち（他文書が `BD-xx` として参照） |
-
-> 注: 「基本設計書」として受領したファイルの実体は「企画構想案」でした。基本設計書の本物が届くまで、構成・データ論理設計・計算方式は詳細設計仕様書と要件定義書から読み取ります。
+| 文書                                       | ファイル                                                                                       | 状態                 |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------- | -------------------- |
+| 要件定義書 D25-REQ-001                     | [D25-REQ-001_requirements_V1.0.html](D25-REQ-001_requirements_V1.0.html)                       | V1.0（WG検討用・案） |
+| 詳細設計仕様書 D25-DD-001                  | [D25-DD-001_detailed-design_V1.0.html](D25-DD-001_detailed-design_V1.0.html)                   | V1.0（WG検討用・案） |
+| UI設計書 D25-UI-001                        | [D25-UI-001_ui-design_V1.0.html](D25-UI-001_ui-design_V1.0.html)                               | V1.0（WG検討用・案） |
+| 統合構想 企画構想案                        | [D25-CONCEPT-001_integration-concept_V1.0.html](D25-CONCEPT-001_integration-concept_V1.0.html) | V1.0                 |
+| 参考実装: 5D EVM Twin 土木版（オフライン） | [reference-5d-evm-twin-civil-offline.html](reference-5d-evm-twin-civil-offline.html)           | 実装の土台           |
+| 基本設計書 D25-BD-001                      | [D25-BD-001_basic-design_V1.0.html](D25-BD-001_basic-design_V1.0.html)                         | V1.0（WG検討用・案） |
 
 各HTMLは単体で開けるオフライン文書です（ブラウザで直接開く）。
 
