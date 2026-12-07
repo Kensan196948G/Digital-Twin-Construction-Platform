@@ -18,7 +18,7 @@
    - ポリシー: Staging のポリシーは `reusable: false` で付け替えられないため、**同じ include（グループ `5D EVM Users`）を持つ新しいインラインポリシー**を allow で作る。他のポリシーは追加しない（既定は拒否）。
    - 作成時に返る **app id を記録**する（rollback で使う）。
 2. **`workers.dev` 経路を閉じる**（API。`POST /accounts/{id}/workers/scripts/{name}/subdomain` に `{"enabled": false, "previews_enabled": false}`。Cloudflare の API 仕様で確認済み。対象は `dtcp-d25` と `dtcp-d25-stg`）。**この手順は API の切替えのみで、Worker の再配備はしない**（本番は `7a256f8` のまま。コードは変わらない）。適用前に、これらの Worker に他の custom domain・route が紐づいていないかを一覧で確認する（`workers/domains`、zone の `workers/routes`）。
-3. **再配備で経路が開き直らないよう、`deploy/d25/wrangler.jsonc` を `workers_dev: false` と `preview_urls: false` に変更**する（この PR に含む。ファイルの変更だけで、反映は次の再配備から）。**Staging `dtcp-d25-stg` の配備設定はリポジトリにない**ため、Staging を再配備する場合は、同じ `workers_dev: false` / `preview_urls: false` を指定した設定で行う（既定値のままだと `workers.dev` が有効に戻る）。**#29 より前の commit を再配備する場合も、`workers_dev: true` が再送されて経路が開き直る**ため、配備後のスモークに手順 4 の確認（`workers.dev` ホストの到達不能）を必ず含める。
+3. **再配備で経路が開き直らないよう、`deploy/d25/wrangler.jsonc` を `workers_dev: false` と `preview_urls: false` に変更**する（この PR に含む。ファイルの変更だけで、反映は次の再配備から）。**Staging `dtcp-d25-stg` の配備設定はリポジトリにない**ため、Staging を再配備する場合は、同じ `workers_dev: false` / `preview_urls: false` を指定した設定で行う（既定値のままだと `workers.dev` が有効に戻る）。**#29 より前の commit を再配備する場合も、`workers_dev: true` が再送されて経路が開き直る**ため、配備後のスモークに§4 の 2（`workers.dev` ホストの到達不能）を必ず含める。
 4. 次は**変更しない**: DNS、Worker の custom domain、Worker のコード、グループの構成員、既存の Access アプリ（`evm-stg`）。
 5. 適用後に `docs/deployment-d25.md` とリポジトリの記述（認証なし）を「Access で限定」に更新する（別PR・通常PR）。
 
@@ -39,7 +39,7 @@
 ## 5. rollback
 
 - Access アプリ: 作成時に記録した **app id** で削除する（名前では削除しない）。公開状態（認証なし）に戻る。
-- `workers.dev` 経路: 同じ `POST` で `enabled: true`、`previews_enabled: true` に戻す。リポジトリの `deploy/d25/wrangler.jsonc` は、戻す場合のみ `workers_dev: true` に直して再配備する。
+- `workers.dev` 経路: 同じ `POST` で `enabled: true`、`previews_enabled: true` に戻す。リポジトリの `deploy/d25/wrangler.jsonc` は、戻す場合のみ `workers_dev: true` と `preview_urls: true` に直して再配備する。
 - DNS・Worker のコードは変更していないため、他の復旧は不要。所要は Cloudflare API またはダッシュボードでの数操作。
 
 ## 6. 未確認の事項
