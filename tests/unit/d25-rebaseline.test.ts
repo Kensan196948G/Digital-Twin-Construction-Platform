@@ -186,7 +186,7 @@ describe('rebaselineRows（予算0の区分）', () => {
             s0.sections.concat([{ id: 'R01-RVT-C' } as never]).map((x) => ({
               sectionId: x.id,
               m,
-              pv: m * 10,
+              pv: x.id === 'R01-RVT-C' ? 0 : m * 10,
             })),
           ),
         },
