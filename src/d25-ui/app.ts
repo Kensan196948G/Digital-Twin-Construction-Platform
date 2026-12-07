@@ -1,4 +1,5 @@
 import {
+  allocate,
   approve,
   calc,
   certainty,
@@ -414,6 +415,25 @@ function actionScreen(): HTMLElement {
   );
 }
 
+function reallocate(itemId: string, method: 'length' | 'qty'): void {
+  const s = st.site;
+  const next = allocate({ id: itemId }, s.sections, method);
+  if (next.length === 0) {
+    st.msg = '按分できません。区分の延長または数量を確認してください。';
+  } else {
+    st.site = {
+      ...s,
+      budget: {
+        ...s.budget,
+        allocations: [...s.budget.allocations.filter((a) => a.itemId !== itemId), ...next],
+      },
+    };
+    st.msg = '';
+    void saveLocal(st.site);
+  }
+  render();
+}
+
 function linkScreen(): HTMLElement {
   const s = st.site;
   const rows = s.budget.allocations.map((a) => {
@@ -425,7 +445,27 @@ function linkScreen(): HTMLElement {
     { class: 'card' },
     h('h3', {}, '予算項目と施工区分の按分（百万円）'),
     table(['予算項目', '金額', '施工区分', '按分', '方式'], rows),
-    h('p', { class: 'note' }, '按分の編集と推定の確認は次段で実装します。'),
+    h('h3', {}, '按分を直す（範囲内の項目を全区分へ再配分）'),
+    h(
+      'div',
+      { class: 'form' },
+      ...s.budget.items
+        .filter((i) => i.inScope)
+        .flatMap((i) =>
+          (['length', 'qty'] as const).map((m) =>
+            h(
+              'button',
+              { class: 'btn no', onclick: () => reallocate(i.id, m) },
+              `${i.code}：${m === 'length' ? '延長' : '数量'}で按分`,
+            ),
+          ),
+        ),
+    ),
+    h(
+      'p',
+      { class: 'note' },
+      '最大剰余法で合計100%に揃えます。AI推定の確認画面は次段で実装します。',
+    ),
   );
 }
 
