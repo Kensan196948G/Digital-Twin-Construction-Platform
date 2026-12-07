@@ -39,7 +39,7 @@ PreviewはCloudflare Access（One-time PIN）で保護するため、`scripts/pr
 | 項目             | 実測値                                                                                                                |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------- |
 | URL              | **https://evm-stg.mirai-dx-platform.com**                                                                             |
-| Worker           | `dtcp-5d-evm-preview` / version `4a9d9704-92f4-4526-91db-5786dabf8add`                                                |
+| Worker           | `dtcp-5d-evm-preview` / version `dd489cfe-e4cd-4901-a89e-e11de51e3af7`                                                |
 | カスタムドメイン | `evm-stg.mirai-dx-platform.com`（Workers custom domain）                                                              |
 | Accessアプリ     | `5D EVM (MVP/Staging)` / ID `af140e34-4ea0-4308-801a-0819b429fdcb`                                                    |
 | Accessグループ   | `5D EVM Users` / ID `8208b418-6882-48a6-befc-7d41640845b2`（include 2名）                                             |

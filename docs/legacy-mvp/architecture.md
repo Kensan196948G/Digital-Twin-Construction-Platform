@@ -1,3 +1,6 @@
+> [!NOTE]
+> **旧MVP（サーバ構成）の文書です。** 2026-12-07 の仕様変更で正本は [docs/spec/](../spec/README.md)（Drawing-to-5D V1.0）に移行しました。本書は第2段階（社内サーバ版）の参考資料として残します。
+
 # アーキテクチャ
 
 **実装状況（2026-12-06）**: UI・API・DB・計算エンジン・Seed・E2Eを実装済み。ローカルE2E 25ステップ合格。Cloudflare Preview配備はハーネスのDEPLOYポリシーでブロック中（`docs/deployment.md` §0）。

@@ -152,6 +152,7 @@
 - **ページスクロールなし**（`html/body` と `main` を `overflow:hidden`、コンテンツはビューポート内で切り替え）。部材・監査は8件ずつのページ送り。
 - アイコンとモーション: タブのスライド/発光、KPIのカウントイン、チャートの線描画、判定ドットのパルス、LIVE時計、ブランドの浮遊、行のフェードイン、`prefers-reduced-motion` 対応。
 - 証拠: [固定レイアウト検証](docs/evidence/ui-fixed/)（1440×900 / 1280×800、スクロール0・クリップなし）
+- Preview `evm-stg` へ version `dd489cfe` で反映済み（Accessログイン後に確認）
 
 ## ✨ できること（実装済み）
 
@@ -186,7 +187,7 @@
 | 設計   | OpenDesign `tech-utility` + anti-slop lint | —                                      |
 | テスト | Vitest（Unit / Integration）               | Previewスモーク（配備後）              |
 
-> **設計判断（ADR-0001）**: 構想書の技術選定は「叩き台」で、承認済み実装はありませんでした。MVPの最重要条件は「Cloudflare Previewで主要価値を操作できること」なので、APIをTypeScript（Hono）で実装し、ローカルはPostgreSQL、PreviewはD1としました。FastAPIはWorkersで動かず、ローカルPostgreSQLをインターネットへ公開する選択は避けています。詳細は [docs/architecture.md](docs/architecture.md)。
+> **設計判断（ADR-0001）**: 構想書の技術選定は「叩き台」で、承認済み実装はありませんでした。MVPの最重要条件は「Cloudflare Previewで主要価値を操作できること」なので、APIをTypeScript（Hono）で実装し、ローカルはPostgreSQL、PreviewはD1としました。FastAPIはWorkersで動かず、ローカルPostgreSQLをインターネットへ公開する選択は避けています。詳細は [docs/architecture.md](docs/legacy-mvp/architecture.md)。
 
 ---
 
@@ -282,8 +283,8 @@ pnpm dev:web
 
 |     | ドキュメント                                            | 内容                                              |
 | --- | ------------------------------------------------------- | ------------------------------------------------- |
-| 🎯  | [要件・MVP範囲](docs/requirements.md)                   | 目的、利用者、主要3フロー、対象外、受入条件       |
-| 🏗️  | [アーキテクチャ](docs/architecture.md)                  | 全体像、計算パイプライン、ADR、セキュリティ       |
+| 🎯  | [要件・MVP範囲](docs/legacy-mvp/requirements.md)        | 目的、利用者、主要3フロー、対象外、受入条件       |
+| 🏗️  | [アーキテクチャ](docs/legacy-mvp/architecture.md)       | 全体像、計算パイプライン、ADR、セキュリティ       |
 | 🗄️  | [データベース](docs/database.md)                        | 15テーブル、Migration、Seed、バックアップ/復旧    |
 | 🌐  | [API](docs/api.md)                                      | 認証、エラー形式、エンドポイント、計算式          |
 | 🧪  | [テスト](docs/test.md)                                  | 実行コマンド、結果、カバレッジの境界              |

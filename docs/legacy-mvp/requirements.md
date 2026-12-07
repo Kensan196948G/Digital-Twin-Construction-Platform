@@ -1,3 +1,6 @@
+> [!NOTE]
+> **旧MVP（サーバ構成）の文書です。** 2026-12-07 の仕様変更で正本は [docs/spec/](../spec/README.md)（Drawing-to-5D V1.0）に移行しました。本書は第2段階（社内サーバ版）の参考資料として残します。
+
 # 要件・MVP範囲（Phase 1 縦断スライス）
 
 出典: `docs/source/5d-evm-system-plan.html`（5D EVM システム化構想書 v0.1、2026-10-25）

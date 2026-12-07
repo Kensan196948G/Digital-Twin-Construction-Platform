@@ -261,4 +261,4 @@
 | VAC      | BAC − EAC標準                 |
 | TCPI     | (BAC − EV) ÷ (BAC − AC)       |
 
-詳細と判定ルールは [architecture.md](architecture.md)。
+詳細と判定ルールは [architecture.md](legacy-mvp/architecture.md)。

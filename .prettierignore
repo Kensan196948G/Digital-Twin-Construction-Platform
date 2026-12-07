@@ -4,3 +4,4 @@ pnpm-lock.yaml
 docs/source/
 .wrangler/
 docs/design/ui-mockup.html
+docs/spec/*.html
