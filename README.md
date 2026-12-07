@@ -137,6 +137,15 @@
 
 ---
 
+## 🧱 Drawing-to-5D 第1段階（ブラウザのみ・単一HTML）
+
+2026-12-07 の仕様変更（正本は [docs/spec/](docs/spec/README.md)）に基づく、通信なしで動く単一HTMLのPoCです。2D図面・工程表・実行予算から、4D（工程）と5D（出来高・原価）までを一続きで扱います。従来のサーバ構成（Hono・DB・Access）は第2段階の参考として残します（[docs/legacy-mvp/](docs/legacy-mvp/)）。
+
+- 画面: SCR-01〜08（取り込み・推定確認、4D/簡易3D/WebM書き出し、ダッシュボード、進捗の起票・承認、対策・再ベースライン、按分・結合、監査検証、変遷）。実装状況と既知の限界は [docs/spec/README.md](docs/spec/README.md)。
+- 計算・検証: `src/d25/`（監査のハッシュ連鎖、EVM、二者確認、再ベースライン、4D、押し出し）。読込時に改ざんを検査します。
+- 生成: `pnpm build:d25` で `dist/d25/drawing-to-5d.html` を生成します（約510KB、外部通信なし）。保存はブラウザ内（IndexedDB）とJSONの書き出し・読込です。
+- テスト: `pnpm test:unit`（D25の単体テスト含む）。
+
 ## ✨ できること（実装済み）
 
 |     | 機能                     | 内容                                                                                             |
