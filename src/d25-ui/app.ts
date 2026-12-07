@@ -38,6 +38,28 @@ import {
 import { planPaths } from './plan2d';
 import { restoreFailed, restoreLocal, saveLocal } from './store';
 import {
+  clearConflict,
+  clearFailed,
+  createSite,
+  dropOutbox,
+  enqueuePush,
+  flushOutbox,
+  isServerMode,
+  pullSite,
+  pushSite,
+  readConflicts,
+  readFailed,
+  readOutbox,
+  readSyncState,
+  SyncError,
+  withCostSummary,
+  writeSyncState,
+  type FailedPush,
+  type FlushResult,
+  type SyncConflict,
+  type SyncState,
+} from './sync';
+import {
   assignOutlines,
   buildScene,
   clampPitch,
@@ -315,6 +337,34 @@ async function verify(): Promise<void> {
   render();
 }
 
+/** applyProject の読み込み元ごとの扱い。 */
+interface ApplyOptions {
+  /** 端末（IndexedDB）へ保存するか。サーバの集計データは保存しない（原価明細の消失防止）。 */
+  persistLocal?: boolean;
+  /** 保存できないデータの理由（画面に出す）。null は保存可。 */
+  readOnly?: string | null;
+}
+
+/** 読み込んだ現場JSONを画面状態へ反映する（ファイル読込とサーバ読込で同じ経路を使う）。 */
+async function applyProject(raw: unknown, options: ApplyOptions = {}): Promise<boolean> {
+  const persistLocal = options.persistLocal ?? true;
+  try {
+    const r = await loadProject(raw);
+    st.site = r.site;
+    resetSessionState();
+    syncNote = '';
+    syncReadOnly = options.readOnly ?? null;
+    if (persistLocal) void saveLocal(st.site);
+    st.msg = r.warnings.length ? `警告 ${r.warnings.length}件（W-LNK-001）` : '';
+    return true;
+  } catch (e) {
+    st.msg = e instanceof D25Error ? `${e.message}（${e.code}）` : '読み込めませんでした。';
+    return false;
+  } finally {
+    render();
+  }
+}
+
 function workflow(): HTMLElement {
   const input = h('input', {
     type: 'file',
@@ -324,17 +374,16 @@ function workflow(): HTMLElement {
   input.addEventListener('change', () => {
     const f = (input as HTMLInputElement).files?.[0];
     if (!f) return;
-    void f.text().then(async (t) => {
+    void f.text().then((t) => {
+      let raw: unknown;
       try {
-        const r = await loadProject(JSON.parse(t));
-        st.site = r.site;
-        resetSessionState();
-        void saveLocal(st.site);
-        st.msg = r.warnings.length ? `警告 ${r.warnings.length}件（W-LNK-001）` : '';
-      } catch (e) {
-        st.msg = e instanceof D25Error ? `${e.message}（${e.code}）` : '読み込めませんでした。';
+        raw = JSON.parse(t);
+      } catch {
+        st.msg = '読み込めませんでした。';
+        render();
+        return;
       }
-      render();
+      void applyProject(raw);
     });
   });
   const save = h(
@@ -367,8 +416,292 @@ function workflow(): HTMLElement {
         'データはこの端末の中だけで処理します。3D下書きの画面は次段で実装します。',
       ),
     ),
+    serverCard(),
     dxfCard(),
     scheduleCard(),
+  );
+}
+
+// ---- 社内サーバ（第2段階）の同期 ----
+// 同期状態は端末（IndexedDB）に保存する。同期は配備時の meta（d25-api-base）がある画面だけ有効。
+let syncState: SyncState | null = null;
+let syncPending = 0;
+let syncFailed: FailedPush[] = [];
+let syncConflicts: SyncConflict[] = [];
+/** サーバから集計のみの原価を読み込んだときの保存禁止理由（null は保存可）。 */
+let syncReadOnly: string | null = null;
+let syncNote = '';
+let syncBusy = false;
+
+const CONFLICT_NOTE = '他の利用者が先に保存しました。サーバから読み込んでください。';
+const AGGREGATE_NOTE = '原価明細を含まないため保存できません（閲覧のみ）';
+
+/** 同期済みの記録が、いま開いている現場のものか（別現場のIDへ保存しないための照合）。 */
+function syncedOfCurrent(): SyncState | null {
+  if (!syncState || syncState.siteCode !== st.site.site.code) return null;
+  return syncState;
+}
+
+/** 件数表示用の一覧（送信待ち・退避・競合）を読み直す。表示の失敗で操作は止めない。 */
+async function reloadSyncLists(): Promise<void> {
+  try {
+    syncPending = (await readOutbox()).length;
+    syncFailed = await readFailed();
+    syncConflicts = await readConflicts();
+  } catch {
+    // 表示用の読み出しに失敗しても、保存・読込の結果は変えない
+  }
+}
+
+/** 端末に残した同期状態を読み直す。保存領域が使えなくても画面は止めない。 */
+async function refreshSyncInfo(): Promise<void> {
+  try {
+    syncState = await readSyncState();
+    await reloadSyncLists();
+  } catch {
+    syncState = null;
+    syncPending = 0;
+    syncFailed = [];
+    syncConflicts = [];
+    syncNote = '端末内の同期状態を読み出せませんでした。';
+  }
+  render();
+}
+
+/** 通信できないときの保存を端末へ残す。残せたら true。 */
+async function queueCurrentPush(): Promise<boolean> {
+  const current = syncedOfCurrent();
+  if (!current) return false;
+  try {
+    const outbox = await enqueuePush({
+      siteId: current.siteId,
+      site: st.site,
+      baseVersion: current.versionNo,
+      note: '画面から保存',
+      queuedAt: now(),
+    });
+    syncPending = outbox.length;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 退避した送信（権限不足などで送れないもの）を破棄する。 */
+async function discardFailed(): Promise<void> {
+  if (syncBusy) return;
+  try {
+    await clearFailed();
+    syncFailed = [];
+    syncNote = '送信できなかった保存を破棄しました。';
+  } catch {
+    syncNote = '送信できなかった保存を破棄できませんでした。';
+  }
+  render();
+}
+
+/** 現在の現場JSONをサーバへ保存する。初回は現場を作成し、2回目以降は版を追加する。 */
+async function saveToServer(): Promise<void> {
+  if (syncBusy || !isServerMode() || syncReadOnly) return;
+  syncBusy = true;
+  syncNote = '';
+  render();
+  try {
+    if (syncPending > 0) {
+      // 前回の送信待ちを先に送る。失敗・競合しても、いまの現場の保存は続ける（H-4）。
+      let flushed: FlushResult | null = null;
+      try {
+        flushed = await flushOutbox();
+      } catch (e) {
+        syncNote = e instanceof SyncError ? e.message : '送信待ちを処理できませんでした。';
+      }
+      if (flushed) {
+        syncPending = flushed.pending.length;
+        const currentId = syncedOfCurrent()?.siteId;
+        if (flushed.conflicts.some((c) => c.siteId === currentId)) {
+          // 現在の現場の競合は自動で上書きしない。サーバ読込を促して止める。
+          syncNote = CONFLICT_NOTE;
+          return;
+        }
+        // この現場の送信待ちが通ったら、その版を次の保存の基準にする
+        const done = flushed.completed.find(
+          (x) => x.entry.siteId === currentId && x.outcome.status === 'ok',
+        );
+        if (done && done.outcome.status === 'ok' && currentId) {
+          syncState = {
+            siteId: currentId,
+            siteCode: st.site.site.code,
+            versionNo: done.outcome.version.versionNo,
+          };
+          await writeSyncState(syncState);
+        }
+      }
+      await reloadSyncLists();
+    }
+    const current = syncedOfCurrent();
+    if (!current) {
+      const created = await createSite(st.site, '画面から保存');
+      syncState = {
+        siteId: created.site.id,
+        siteCode: created.site.code,
+        versionNo: created.version.versionNo,
+      };
+      await writeSyncState(syncState);
+      syncNote = `サーバに保存しました（version ${created.version.versionNo}）。`;
+      return;
+    }
+    const outcome = await pushSite(current.siteId, st.site, current.versionNo);
+    if (outcome.status === 'ok') {
+      syncState = {
+        siteId: current.siteId,
+        siteCode: current.siteCode,
+        versionNo: outcome.version.versionNo,
+      };
+      await writeSyncState(syncState);
+      // 保存できたので、この現場の古い送信待ちと競合の記録は不要
+      syncPending = (await dropOutbox(current.siteId)).length;
+      await clearConflict(current.siteId);
+      syncNote = `サーバに保存しました（version ${outcome.version.versionNo}）。`;
+    } else if (outcome.status === 'conflict') {
+      syncNote = CONFLICT_NOTE;
+    } else {
+      syncNote = '変更がありません。';
+    }
+  } catch (e) {
+    if (e instanceof SyncError && e.code === 'network' && (await queueCurrentPush())) {
+      syncNote = 'サーバに接続できません。送信待ちに保存しました。';
+    } else {
+      syncNote = e instanceof SyncError ? e.message : 'サーバとの通信に失敗しました。';
+    }
+  } finally {
+    syncBusy = false;
+    await reloadSyncLists();
+    render();
+  }
+}
+
+/** 同期済みの現場をサーバから読み込み、ファイル読込と同じ経路で画面状態へ反映する。 */
+async function loadFromServer(): Promise<void> {
+  const current = syncedOfCurrent();
+  if (syncBusy || !current) return;
+  syncBusy = true;
+  syncNote = '';
+  render();
+  try {
+    const detail = await pullSite(current.siteId);
+    // サーバ側で保存済みメタデータと payload の不一致が検出された場合は読み込まない（改ざん・破損の疑い）。
+    const integrity = detail.integrity;
+    if (integrity && (!integrity.checksumOk || !integrity.auditHeadOk || !integrity.auditCountOk)) {
+      syncNote =
+        'サーバの保存データの整合性を確認できませんでした（改ざん・破損の疑い）。読み込みを中止しました。';
+      return;
+    }
+    if (!detail.site || typeof detail.site !== 'object') {
+      syncNote = 'サーバの現場データを読み込めませんでした（データが破損しています）。';
+      return;
+    }
+    const aggregate = detail.costVisibility === 'aggregate';
+    const summary = Array.isArray(detail.costSummary) ? detail.costSummary : [];
+    // 集計のみのロールでは明細が返らない。KPIが0に見えないよう月別合計から costs を合成する（M-5）。
+    const raw = aggregate ? withCostSummary(detail.site, summary) : detail.site;
+    const loaded = await applyProject(raw, {
+      // 集計値で端末の原価明細を上書きしない（owner昇格後に costs:[] を再保存しない）
+      persistLocal: !aggregate,
+      readOnly: aggregate ? AGGREGATE_NOTE : null,
+    });
+    if (!loaded) {
+      syncNote = 'サーバの現場データを読み込めませんでした。';
+      return;
+    }
+    syncState = {
+      siteId: current.siteId,
+      siteCode: current.siteCode,
+      versionNo: detail.version.versionNo,
+    };
+    await writeSyncState(syncState);
+    // サーバの内容を採用したので、この現場の送信待ちと競合の記録は解消する
+    syncPending = (await dropOutbox(current.siteId)).length;
+    await clearConflict(current.siteId);
+    syncNote = aggregate
+      ? `サーバから読み込みました（version ${detail.version.versionNo}・原価は集計のみ）。`
+      : `サーバから読み込みました（version ${detail.version.versionNo}）。`;
+  } catch (e) {
+    syncNote = e instanceof SyncError ? e.message : 'サーバから読み込めませんでした。';
+  } finally {
+    syncBusy = false;
+    await reloadSyncLists();
+    render();
+  }
+}
+
+/** 未解決の競合の表示。現在の現場以外の競合も件数に含める（M-4）。 */
+function conflictNote(): string {
+  const others = syncConflicts.filter((c) => c.siteCode !== st.site.site.code);
+  if (others.length === 0) {
+    return `未解決の競合 ${syncConflicts.length}件（サーバから読み込んでください）`;
+  }
+  return `未解決の競合 ${syncConflicts.length}件（他現場：${others
+    .map((c) => c.siteCode || '不明')
+    .join('、')}）`;
+}
+
+/** 社内サーバ（第2段階）の同期。同期が無効な画面では接続できない旨を出してボタンを無効化する。 */
+function serverCard(): HTMLElement {
+  const online = isServerMode();
+  const synced = syncedOfCurrent();
+  const save = h(
+    'button',
+    {
+      class: 'btn pri',
+      ...(online && !syncBusy && !syncReadOnly ? {} : { disabled: '' }),
+      onclick: () => void saveToServer(),
+    },
+    'サーバに保存',
+  );
+  const load = h(
+    'button',
+    {
+      class: 'btn',
+      ...(online && !syncBusy && synced ? {} : { disabled: '' }),
+      onclick: () => void loadFromServer(),
+    },
+    'サーバから読み込む',
+  );
+  const discard = h(
+    'button',
+    {
+      class: 'btn no',
+      ...(syncBusy ? { disabled: '' } : {}),
+      onclick: () => void discardFailed(),
+    },
+    '失敗した送信を破棄',
+  );
+  return h(
+    'div',
+    { class: 'card' },
+    h('h3', {}, '社内サーバ（第2段階）'),
+    h(
+      'p',
+      { class: 'note' },
+      online
+        ? `同期状態：${synced ? `同期済み version ${synced.versionNo}` : '未同期'}`
+        : 'この画面は単一HTMLのため社内サーバに接続できません。',
+    ),
+    online && syncReadOnly ? h('p', { class: 'note' }, syncReadOnly) : '',
+    h('div', { class: 'form' }, save, load),
+    online && syncPending > 0
+      ? h('p', { class: 'note' }, `送信待ち ${syncPending}件（次回の保存で送信します）`)
+      : '',
+    online && syncFailed.length > 0
+      ? h(
+          'div',
+          { class: 'form' },
+          h('span', { class: 'note' }, `送信できなかった保存が ${syncFailed.length}件あります`),
+          discard,
+        )
+      : '',
+    online && syncConflicts.length > 0 ? h('p', { class: 'note' }, conflictNote()) : '',
+    syncNote ? h('p', { class: 'note', role: 'status' }, syncNote) : '',
   );
 }
 
@@ -1211,3 +1544,6 @@ void restoreFailed.then((failed) => {
   st.msg = '前回の保存データを読み込めませんでした。上書き前に別枠へ退避しています。';
   render();
 });
+
+// 社内サーバ（http/https）で開いたときだけ、端末に残した同期状態を読み出す。
+if (isServerMode()) void refreshSyncInfo();

@@ -45,6 +45,7 @@ import {
 } from './auth';
 import type { ElementListDto, ProgressEventDto } from '../shared/types';
 import type { ProjectRow } from './store/types';
+import { createD25Routes } from './d25/routes';
 
 export interface AppDeps {
   db: Db;
@@ -142,7 +143,14 @@ export function createApp(deps: AppDeps): Hono<{ Variables: { user: SessionUser 
     c.header('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
     c.header('Cache-Control', 'no-store');
   });
-  app.use('/api/*', bodyLimit({ maxSize: 100 * 1024 }));
+  // 旧MVPのAPIは小さなJSONのみ。D25の現場JSONは大きくなるため /api/v2 だけ上限を広げる。
+  const standardBodyLimit = bodyLimit({ maxSize: 100 * 1024 });
+  const d25BodyLimit = bodyLimit({ maxSize: 10 * 1024 * 1024 });
+  app.use('/api/v2/*', d25BodyLimit);
+  app.use('/api/*', async (c, next) => {
+    if (c.req.path.startsWith('/api/v2/')) return next();
+    return standardBodyLimit(c, next);
+  });
 
   app.get('/api/health', async (c) => {
     try {
@@ -239,6 +247,9 @@ export function createApp(deps: AppDeps): Hono<{ Variables: { user: SessionUser 
       deps.accessKeys ?? (config.authMode === 'access' ? createRemoteKeyProvider() : undefined),
     ),
   );
+
+  // Drawing-to-5D 第2段階（社内サーバ版）。認証済みの利用者だけが到達する。
+  app.route('/api/v2', createD25Routes(db, clock));
 
   app.get('/api/me', (c) => {
     const user = c.get('user');

@@ -1,4 +1,6 @@
-// 単一HTML（通信なし）をビルドする。出力: dist/d25/drawing-to-5d.html
+// Drawing-to-5D の画面をビルドする。出力: dist/d25/drawing-to-5d.html
+// 既定は第1段階（単一HTML・通信なし）。D25_SERVER_MODE=1 のときだけ第2段階（社内サーバ版）として、
+// 同期を有効にする meta を埋め込み、CSP の connect-src を同一オリジンへ許可する。
 import { build } from 'esbuild';
 import { execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -20,6 +22,12 @@ function commitOf() {
   }
 }
 const commit = commitOf();
+
+// 第2段階（社内サーバ版）は、sync.ts が「この meta があるときだけ」通信を有効にする。
+// 既定（第1段階）は meta を入れない＝同期は無効のまま。
+const serverMode = process.env.D25_SERVER_MODE === '1';
+const apiBaseMeta = serverMode ? '<meta name="d25-api-base" content="/api/v2">' : '';
+const connectSrc = serverMode ? "'self'" : "'none'";
 
 const css = `
 body{margin:0;font-family:"Yu Gothic UI","Yu Gothic","Noto Sans JP",sans-serif;color:#12304A;background:#EAF3FB}
@@ -56,16 +64,16 @@ const out = await build({
   write: false,
 });
 const js = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="d25-build-commit" content="${commit}"><title>Drawing-to-5D</title><style>${css}</style></head><body><div id="app"></div><script>${js}</script></body></html>`;
+const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="d25-build-commit" content="${commit}">${apiBaseMeta}<title>Drawing-to-5D</title><style>${css}</style></head><body><div id="app"></div><script>${js}</script></body></html>`;
 mkdirSync('dist/d25', { recursive: true });
 writeFileSync('dist/d25/drawing-to-5d.html', html);
-// 静的ホスティング用: ルートで開けるようにし、通信なしをCSPでも強制する（connect-src 'none'）
+// 静的ホスティング用: ルートで開けるようにする。既定は通信なしをCSPでも強制する（connect-src 'none'）。
 writeFileSync('dist/d25/index.html', html);
 writeFileSync(
   'dist/d25/_headers',
   [
     '/*',
-    "  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    `  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; connect-src ${connectSrc}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
     '  X-Content-Type-Options: nosniff',
     '  Referrer-Policy: no-referrer',
     '  X-Frame-Options: DENY',
@@ -74,4 +82,6 @@ writeFileSync(
   ].join('\n'),
 );
 writeFileSync('dist/d25/version.json', JSON.stringify({ app: 'drawing-to-5d', commit }) + '\n');
-console.log(`dist/d25/drawing-to-5d.html ${html.length} bytes commit=${commit.slice(0, 12)}`);
+console.log(
+  `dist/d25/drawing-to-5d.html ${html.length} bytes commit=${commit.slice(0, 12)} mode=${serverMode ? 'server' : 'single-html'}`,
+);
