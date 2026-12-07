@@ -64,3 +64,12 @@ describe('役割切替の監査記録', () => {
     expect(loaded.site.audit[0]?.type).toBe('役割切替');
   });
 });
+
+import { demoSite } from '../../src/d25-ui/demo';
+
+describe('デモ現場の書き出し→読込（読込時の整合検査に通る）', () => {
+  it('demoSite を書き出して読み直せる', async () => {
+    const loaded = await loadProject(JSON.parse(exportProject(demoSite())));
+    expect(loaded.site.site.code).toBe(demoSite().site.code);
+  });
+});

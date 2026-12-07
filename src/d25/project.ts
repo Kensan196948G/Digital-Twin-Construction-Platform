@@ -225,21 +225,41 @@ export async function loadProject(raw: unknown): Promise<LoadResult> {
     if (idx < 0) problems.push(`監査記録なし:progress:${p.id}`);
     else used.add(idx);
   }
+  // 逆方向: 承認・却下の監査記録は、すべて非 pending の出来形に対応していること（出来形の削除を拒否）
+  site.audit.forEach((a, i) => {
+    if ((a.type === '承認' || a.type === '却下') && !used.has(i))
+      problems.push(`対応する出来形のない監査記録:seq${i}`);
+  });
+  // 起票の監査記録（起票者・区分・EV率の前後）と、出来形のレコードを照合する（承認前の書き換えを拒否）
+  const usedSubmit = new Set<number>();
+  for (const p of site.progress) {
+    const idx = site.audit.findIndex(
+      (a, i) =>
+        !usedSubmit.has(i) &&
+        a.type === '起票' &&
+        (a as { target?: string }).target === p.sectionId &&
+        (a as { before?: unknown }).before === p.evBefore &&
+        (a as { after?: unknown }).after === p.evAfter &&
+        (a as { actor?: unknown }).actor === p.by,
+    );
+    if (idx < 0) problems.push(`起票の監査記録なし:progress:${p.id}`);
+    else usedSubmit.add(idx);
+  }
   // EV を決める値（qty・event）が承認時のEV率と一致すること。区分ごとに承認の順に再計算し、
   // 保存された evBefore/evAfter（監査記録と照合済み）と突き合わせる（ハッシュを再計算しない書き換えを拒否）
   const approvedSoFar = new Map<string, typeof site.progress>();
   for (const p of site.progress) {
-    if (p.state !== 'approved') continue;
+    if (p.state !== 'approved' && p.state !== 'pending') continue;
     const sec = site.sections.find((x) => x.id === p.sectionId);
     if (!sec) continue;
     const prior = approvedSoFar.get(p.sectionId) ?? [];
     const rate = (list: typeof site.progress) => evRate({ ...site, progress: list }, sec);
     if (
       Math.abs(rate(prior) - p.evBefore) > 1e-6 ||
-      Math.abs(rate([...prior, p]) - p.evAfter) > 1e-6
+      Math.abs(rate([...prior, { ...p, state: 'approved' as const }]) - p.evAfter) > 1e-6
     )
       problems.push(`出来形の値が承認時と一致しません:progress:${p.id}`);
-    approvedSoFar.set(p.sectionId, [...prior, p]);
+    if (p.state === 'approved') approvedSoFar.set(p.sectionId, [...prior, p]);
   }
   // 監査ログのハッシュ連鎖の破れは、記録との突き合わせより先に報告する
   const broken = await verifyChain(site.audit);
