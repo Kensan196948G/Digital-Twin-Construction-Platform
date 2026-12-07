@@ -27,7 +27,7 @@ import { applyRates } from './alloc';
 import { demoSite } from './demo';
 import { BAND_JA, layerRows } from './layers';
 import { restoreLocal, saveLocal } from './store';
-import { buildScene, drawScene } from './scene3d';
+import { assignOutlines, buildScene, drawScene } from './scene3d';
 import { recordVideo, VIDEO_SIZE } from './video';
 import { currentMonth, totalMonths, twinRows, twinSvg } from './twin';
 
@@ -622,6 +622,7 @@ let timer: number | undefined;
 let yaw = 0.6;
 
 function scene3dCard(m: number): HTMLElement {
+  const outlines = assignOutlines(st.site, layers, learned);
   const canvas = h('canvas', {
     width: String(VIDEO_SIZE.w),
     height: String(VIDEO_SIZE.h),
@@ -630,7 +631,7 @@ function scene3dCard(m: number): HTMLElement {
     style: 'width:100%;max-width:800px;border-radius:8px',
   }) as HTMLCanvasElement;
   const ctx = canvas.getContext('2d');
-  if (ctx) drawScene(ctx, VIDEO_SIZE.w, VIDEO_SIZE.h, buildScene(st.site, m, yaw));
+  if (ctx) drawScene(ctx, VIDEO_SIZE.w, VIDEO_SIZE.h, buildScene(st.site, m, yaw, 0.5, outlines));
   const rot = h('input', {
     type: 'range',
     min: '0',
@@ -648,7 +649,7 @@ function scene3dCard(m: number): HTMLElement {
     {
       class: 'btn no',
       onclick: () =>
-        void recordVideo(st.site, yaw).then((blob) => {
+        void recordVideo(st.site, yaw, outlines).then((blob) => {
           if (!blob) {
             st.msg = 'この環境では動画を書き出せません。';
             render();
@@ -672,7 +673,9 @@ function scene3dCard(m: number): HTMLElement {
     h(
       'p',
       { class: 'note' },
-      '断面は幅×高さの簡易な箱です（高さ＝進捗）。動画は1か月目から最終月まで録画します。',
+      outlines.size > 0
+        ? `図面（DXF）の閉じた輪郭${outlines.size}区分を押し出しています（高さ＝進捗。輪郭のない区分は箱）。動画は1か月目から最終月まで録画します。`
+        : '断面は幅×高さの簡易な箱です（高さ＝進捗）。SCR-01でDXFを読むと閉じた輪郭を押し出します。動画は1か月目から最終月まで録画します。',
     ),
   );
 }
