@@ -1,6 +1,6 @@
 # D25 本番に Cloudflare Access を適用する計画（Approval PR）
 
-状態: **提案（未承認・未適用）** / 2026-12-07
+状態: **適用済み（2026-12-07、#29 の承認後）**。Access アプリ id: `d151200e-bfe7-4e85-b76e-8b6eacedf434`（識別子であり秘密ではない）。rollback は §5。
 対象: `https://evm.mirai-dx-platform.com`（Worker `dtcp-d25`、第1段階の単一HTML）と、同じアプリを配信する `workers.dev` 経路
 
 ## 1. 現状（2026-12-07 に Cloudflare API と HTTP で実測）
