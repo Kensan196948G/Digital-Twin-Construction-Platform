@@ -4,12 +4,12 @@ D25 は通信なしの単一HTML（`pnpm build:d25`）。サーバ・DB・認証
 
 ## 環境
 
-| 環境    | Worker名       | URL                                                  | 状態                             |
-| ------- | -------------- | ---------------------------------------------------- | -------------------------------- |
-| Staging | `dtcp-d25-stg` | `https://dtcp-d25-stg.kensan1969.workers.dev`        | 構築・検証済み（commit cf6102f） |
-| 本番    | `dtcp-d25`     | `https://evm.mirai-dx-platform.com`（custom domain） | **本PRのY承認後に接続**          |
+| 環境    | Worker名       | URL                                                  | 状態                                         |
+| ------- | -------------- | ---------------------------------------------------- | -------------------------------------------- |
+| Staging | `dtcp-d25-stg` | `https://dtcp-d25-stg.kensan1969.workers.dev`        | 構築・検証済み（commit cf6102f）             |
+| 本番    | `dtcp-d25`     | `https://evm.mirai-dx-platform.com`（custom domain） | 稼働中（commit 7a256f8、#21 の承認後に接続） |
 
-## このPRが承認を求める変更（高リスク: 公開DNS・custom domain・外部公開範囲）
+## 承認された変更（#21 で承認済み。高リスク: 公開DNS・custom domain・外部公開範囲）
 
 1. Cloudflare Worker `dtcp-d25` の作成と、`evm.mirai-dx-platform.com` の custom domain 接続（`deploy/d25/wrangler.jsonc`）。Zone `mirai-dx-platform.com`（active）。DNSレコードはWorkersのcustom domain機能が自動作成する。
 2. 公開範囲: **インターネットに公開（認証なし）**。ただし通信なし（CSP `connect-src 'none'`）で、同梱データは架空のデモのみ。利用者が読み込んだ図面・工程表・予算は端末の外へ出ない。
@@ -20,7 +20,7 @@ D25 は通信なしの単一HTML（`pnpm build:d25`）。サーバ・DB・認証
 - `evm.mirai-dx-platform.com` に既存のDNSレコード・Workerドメインなし（衝突なし）。
 - Staging で commit・CSP・3D描画・WebM書き出しを確認済み。
 
-## 手順（Y承認後）
+## 手順（#21 の承認後に実施済み。再配備時も同じ）
 
 1. main の commit `<SHA>` をチェックアウトし、`D25_BUILD_COMMIT=<SHA> pnpm build:d25`
 2. 成果物を一時ディレクトリへコピーして `wrangler deploy --config deploy/d25/wrangler.jsonc` 相当で配備（リポジトリ直下のフレームワーク自動検出を避ける）
