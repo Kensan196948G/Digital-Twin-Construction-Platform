@@ -126,8 +126,7 @@ export function createRemoteKeyProvider(
   now: () => number = Date.now,
 ): AccessKeyProvider {
   const cache = new Map<string, { keys: AccessKey[]; at: number }>();
-  const inflight = new Map<string, Promise<AccessKey[]>>();
-  async function fetchKeys(teamDomain: string): Promise<AccessKey[]> {
+  async function load(teamDomain: string): Promise<AccessKey[]> {
     const response = await fetchImpl(`https://${teamDomain}/cdn-cgi/access/certs`, {
       signal: AbortSignal.timeout(CERTS_TIMEOUT_MS),
     });
@@ -139,14 +138,8 @@ export function createRemoteKeyProvider(
     cache.set(teamDomain, { keys, at: now() });
     return keys;
   }
-  /** 同時に来た取得要求は1回の取得にまとめる（certs への並行アクセスを避ける）。 */
-  function load(teamDomain: string): Promise<AccessKey[]> {
-    const running = inflight.get(teamDomain);
-    if (running) return running;
-    const p = fetchKeys(teamDomain).finally(() => inflight.delete(teamDomain));
-    inflight.set(teamDomain, p);
-    return p;
-  }
+  // 取得済みの鍵（プレーンなデータ）だけをキャッシュする。Promise はリクエストをまたいで共有しない
+  // （Workers は別リクエストの I/O を扱えないため）。
   return async (teamDomain, kid) => {
     const cached = cache.get(teamDomain);
     const fresh = cached && now() - cached.at < KEYS_TTL_MS;

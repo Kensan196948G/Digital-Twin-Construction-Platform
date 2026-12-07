@@ -15,15 +15,15 @@ Stagingの適用結果:
 
 ## 1. 実測したCloudflare環境
 
-| 項目              | 実測値                                                                    |
-| ----------------- | ------------------------------------------------------------------------- |
-| ゾーン            | `mirai-dx-platform.com` / status **active** / Free Website                |
-| ネームサーバー    | `kareem.ns.cloudflare.com`, `nia.ns.cloudflare.com`                       |
-| Access組織        | `winter-lake-f4c9.cloudflareaccess.com`（作成済み）                       |
-| Identity Provider | One-time PIN（`bb570f49-…`）、Cloudflareアカウント（`3db90542-…`）        |
-| 既存DNS           | 113レコード（`-stg` / `-mvp` / 本番短名の慣例）                           |
-| 既存Accessアプリ  | 116件（`agenthub` / `ai-itsm-ops` / `spatial-agent-studio` など）         |
-| 候補名の空き      | `evm` / `evm-stg` / `evm-mvp` / `evm-preview` はDNS・Accessとも**未使用** |
+| 項目              | 実測値                                                                                                                            |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| ゾーン            | `mirai-dx-platform.com` / status **active** / Free Website                                                                        |
+| ネームサーバー    | `kareem.ns.cloudflare.com`, `nia.ns.cloudflare.com`                                                                               |
+| Access組織        | `winter-lake-f4c9.cloudflareaccess.com`（作成済み）                                                                               |
+| Identity Provider | One-time PIN（`bb570f49-…`）、Cloudflareアカウント（`3db90542-…`）                                                                |
+| 既存DNS           | 113レコード（`-stg` / `-mvp` / 本番短名の慣例）                                                                                   |
+| 既存Accessアプリ  | 116件（`agenthub` / `ai-itsm-ops` / `spatial-agent-studio` など）                                                                 |
+| 候補名の空き      | 2026-12-06 の実測: `evm` / `evm-stg` / `evm-mvp` / `evm-preview` はDNS・Accessとも**未使用**（その後 `evm` は D25 第1段階が使用） |
 
 既存の命名慣例:
 
@@ -45,7 +45,7 @@ https://<service>-<env>.mirai-dx-platform.com
   env: stg | mvp | pr-<number> |（省略 = production）
 
 MVP/Staging : https://evm-stg.mirai-dx-platform.com
-Production  : https://evm.mirai-dx-platform.com
+Production  : https://evm.mirai-dx-platform.com（D25 第1段階が使用中。旧MVPでは使わない）
 
 Access app  : 5D EVM (MVP/Staging) — evm-stg.mirai-dx-platform.com
 Worker route: { "pattern": "evm-stg.mirai-dx-platform.com", "custom_domain": true }
@@ -84,8 +84,8 @@ PRプレビューはワイルドカードAccess設計が必要になるため、
 ## 5. 実装・適用手順（DEPLOY許可後）
 
 1. `wrangler.jsonc` に `routes`（custom_domain）と `workers_dev: false`、`AUTH_MODE=access` を追加。
-2. D1に `002_app_users` を適用（**適用済み**）。`ADMIN_EMAIL` / `USER_EMAIL` をSecretに設定。
-3. Accessグループ `5D EVM Users` とアプリ2件を作成（API）。
+2. D1に `002_app_users` を適用（**適用済み**）。`ADMIN_EMAIL` / `USER_EMAIL` / `ACCESS_AUD` をSecretに設定（`ACCESS_AUD` は配備より前。未設定だと fail closed）。
+3. Accessグループ `5D EVM Users` と Staging 用のアプリ1件を作成（**作成済み**）。本番 `evm` のアプリは作らない（D25 が使用中）。
 4. Workerをデプロイし、DNS/SSLの発行を確認。
 5. `/api/admin/seed` でデモデータと2ユーザーを投入。
 6. Access経由で2名だけがログインできること、`user` が承認できないことをE2Eで確認。
@@ -93,8 +93,8 @@ PRプレビューはワイルドカードAccess設計が必要になるため、
 
 ## 6. 承認・リスク
 
-- カスタムドメイン・公開DNSの変更、および認証・認可モデルの変更は高リスク変更。専用の **Approval PR** に分離する（PR #30）。
-- ロールバック: Workerのrouteを外し、Accessアプリを削除。DNSレコードを削除。`app_users` は追加テーブルのため、旧版に戻しても既存データに影響しない。
+- 認証・認可モデルの変更は高リスク変更のため、専用の **Approval PR**（PR #30）に分離する。この PR は DNS・Workers の route を新規に変更しない（`evm-stg` の route は設定済み。`evm` は D25 が使用中で、別の承認PR #29）。
+- ロールバック: Worker は `wrangler rollback`（旧版 `4a9d9704-92f4-4526-91db-5786dabf8add`）で戻す。コードの revert だけでは `wrangler.jsonc` が失われ再配備できないため、配備の復旧には使わない。Access アプリの削除と DNS の削除は Staging の撤去時のみ。`app_users` は追加テーブルのため、旧版に戻しても既存データに影響しない。
 - 残リスク: メール変更時のグループ更新運用、Accessモードの自動スモーク（Service Token は未作成）。**反映順序**: ① Worker の Secret `ACCESS_AUD`（Access アプリの AUD タグ）を設定 → ② 再配備。①の前に再配備すると fail closed で全リクエストが拒否される。
 
 ## 7. 未確定事項

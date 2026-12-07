@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/status-MVP%20working-1a7f4b?style=flat-square" alt="status">
-  <img src="https://img.shields.io/badge/tests-188%20passing-1a7f4b?style=flat-square" alt="tests">
+  <img src="https://img.shields.io/badge/tests-187%20passing-1a7f4b?style=flat-square" alt="tests">
   <img src="https://img.shields.io/badge/E2E-25%20steps-1a7f4b?style=flat-square" alt="e2e">
   <img src="https://img.shields.io/badge/runtime-Node%2022%20%2F%20Workers-1f6feb?style=flat-square" alt="runtime">
   <img src="https://img.shields.io/badge/db-PostgreSQL%20%2F%20D1-245b9a?style=flat-square" alt="db">
@@ -250,7 +250,7 @@ pnpm dev:web
 | ESLint                     |  ✅ 0 errors  | `eslint .`                                                                                                                 |
 | Prettier                   |      ✅       | `prettier --check .`                                                                                                       |
 | Unit テスト                |   ✅ 17/17    | `tests/unit/evm.test.ts`                                                                                                   |
-| Integration テスト         |   ✅ 46/46    | PostgreSQL 12 + SQLite 12 + D1アダプタ 12 + Accessロール 8（`tests/integration/`）                                         |
+| Integration テスト         |   ✅ 46/46    | API 36（PostgreSQL・SQLite・D1アダプタ各12）+ Access/JWT 10（`tests/integration/`）                                        |
 | Production build           |      ✅       | Vite + esbuild（`dist/`）                                                                                                  |
 | Secret scan                | ✅ 0 findings | `scripts/secret-scan.mjs`                                                                                                  |
 | 実ブラウザ E2E             | ✅ 25ステップ | Chrome + Playwright、[スクリーンショット](docs/evidence/e2e/)                                                              |

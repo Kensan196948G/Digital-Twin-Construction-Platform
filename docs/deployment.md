@@ -49,7 +49,7 @@ PreviewはCloudflare Access（One-time PIN）で保護するため、`scripts/pr
 | Secrets          | `ADMIN_EMAIL` / `USER_EMAIL` 設定済み（値は非表示）                                                                   |
 | 未確認           | **実Accessログイン（OTP）後の画面操作**。手動で2名がログインして確認する必要がある                                    |
 | 本番             | `evm.mirai-dx-platform.com` は D25 第1段階が使用中（旧MVPの本番化は対象外）                                           |
-| CI               | `.github/workflows/ci.yml` を作成済み。**GitHub上の実行はこれから**                                                   |
+| CI               | `.github/workflows/ci.yml`（#14）。必須チェック `verify` が PR ごとに実行される                                       |
 
 証拠: `docs/evidence/preview/access-login.png`（Accessログイン画面）
 
@@ -71,17 +71,16 @@ PreviewはCloudflare Access（One-time PIN）で保護するため、`scripts/pr
 # 1) D1 は作成済み。未適用のMigrationだけ確認
 wrangler d1 execute dtcp-5d-evm-preview --remote --file=db/migrations/002_app_users.sql
 
-# 2) Secret ACCESS_AUD を先に設定（Access アプリの Application Audience タグ。未設定のまま配備すると fail closed で全APIが 401）
+# 2) Secrets を配備の前に設定（値はstdinで渡し、引数・ログに残さない）
+#    ACCESS_AUD は Access アプリの Application Audience タグ。未設定のまま配備すると fail closed で全APIが 401
 printf '%s' "$ACCESS_AUD" | wrangler secret put ACCESS_AUD
+printf '%s' "$ADMIN_EMAIL" | wrangler secret put ADMIN_EMAIL
+printf '%s' "$USER_EMAIL" | wrangler secret put USER_EMAIL
+# ローカル用のパスワードはPreviewでは不要（AUTH_MODE=access）
 
 # 3) ビルドと配備
 pnpm build
 wrangler deploy
-
-# 4) その他の Secrets（値はstdinで渡し、引数・ログに残さない）
-printf '%s' "$ADMIN_EMAIL" | wrangler secret put ADMIN_EMAIL
-printf '%s' "$USER_EMAIL" | wrangler secret put USER_EMAIL
-# ローカル用のパスワードはPreviewでは不要（AUTH_MODE=access）
 
 # 4) Accessグループ 5D EVM Users とアプリ1件を作成（作成済み。再作成は不要）
 #    - 5D EVM (MVP/Staging): evm-stg.mirai-dx-platform.com
