@@ -27,6 +27,8 @@ import { applyRates } from './alloc';
 import { demoSite } from './demo';
 import { BAND_JA, layerRows } from './layers';
 import { restoreLocal, saveLocal } from './store';
+import { buildScene, drawScene } from './scene3d';
+import { recordVideo, VIDEO_SIZE } from './video';
 import { currentMonth, totalMonths, twinRows, twinSvg } from './twin';
 
 type Child = Node | string;
@@ -617,6 +619,64 @@ function historyScreen(): HTMLElement {
 
 let timer: number | undefined;
 
+let yaw = 0.6;
+
+function scene3dCard(m: number): HTMLElement {
+  const canvas = h('canvas', {
+    width: String(VIDEO_SIZE.w),
+    height: String(VIDEO_SIZE.h),
+    role: 'img',
+    'aria-label': `${m}か月目の3D表示`,
+    style: 'width:100%;max-width:800px;border-radius:8px',
+  }) as HTMLCanvasElement;
+  const ctx = canvas.getContext('2d');
+  if (ctx) drawScene(ctx, VIDEO_SIZE.w, VIDEO_SIZE.h, buildScene(st.site, m, yaw));
+  const rot = h('input', {
+    type: 'range',
+    min: '0',
+    max: '628',
+    value: String(Math.round(yaw * 100)),
+    'aria-label': '回転',
+  }) as HTMLInputElement;
+  rot.addEventListener('input', () => {
+    yaw = Number(rot.value) / 100;
+    render();
+    document.querySelector<HTMLElement>('input[aria-label="回転"]')?.focus();
+  });
+  const rec = h(
+    'button',
+    {
+      class: 'btn no',
+      onclick: () =>
+        void recordVideo(st.site, yaw).then((blob) => {
+          if (!blob) {
+            st.msg = 'この環境では動画を書き出せません。';
+            render();
+            return;
+          }
+          const a = h('a', {
+            href: URL.createObjectURL(blob),
+            download: `${st.site.site.code}-4d.webm`,
+          });
+          a.click();
+        }),
+    },
+    '動画で書き出す（WebM）',
+  );
+  return h(
+    'div',
+    { class: 'card' },
+    h('h3', {}, `3D（${m}か月目）`),
+    canvas,
+    h('div', { class: 'form' }, h('span', {}, '回転'), rot, rec),
+    h(
+      'p',
+      { class: 'note' },
+      '断面は幅×高さの簡易な箱です（高さ＝進捗）。動画は1か月目から最終月まで録画します。',
+    ),
+  );
+}
+
 function twinScreen(): HTMLElement {
   const total = totalMonths(st.site);
   const m = st.month || currentMonth(st.site);
@@ -669,9 +729,10 @@ function twinScreen(): HTMLElement {
       h(
         'p',
         { class: 'note' },
-        '色＝完了／施工中／承認待ち／計画。基準月より先は計画からの予測です。3D表示と動画書き出しは次段で実装します。',
+        '色＝完了／施工中／承認待ち／計画。基準月より先は計画からの予測です。',
       ),
     ),
+    scene3dCard(m),
     h(
       'div',
       { class: 'card' },
