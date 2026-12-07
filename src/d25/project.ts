@@ -29,6 +29,19 @@ const siteSchema = O({
     period: O({ start: ym, end: ym }),
   }),
   versions: O({ model: id, baseline: id }),
+  countermeasures: z
+    .array(
+      O({
+        id: z.string(),
+        cause: z.string(),
+        action: z.string(),
+        owner: z.string(),
+        due: z.string(),
+        decision: z.string(),
+        at: z.string(),
+      }),
+    )
+    .optional(),
   workTypes: z.array(
     O({ code: id, name: z.string(), rule: z.enum(['qty', 'zero100', 'fifty']), unit }),
   ),
@@ -39,6 +52,7 @@ const siteSchema = O({
       sta: z.tuple([z.number(), z.number()]).refine(([a, b]) => a <= b),
       qty: num,
       unit,
+      evRule: z.enum(['qty', 'zero100', 'fifty']).optional(),
     }),
   ),
   budget: O({
@@ -102,6 +116,8 @@ const siteSchema = O({
       type: z.enum([
         '取り込み',
         'AI確認',
+        '按分',
+        '役割切替',
         '起票',
         '承認',
         '却下',
