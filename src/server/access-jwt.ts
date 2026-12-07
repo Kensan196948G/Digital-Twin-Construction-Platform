@@ -24,6 +24,7 @@ const TEAM_DOMAIN_PATTERN = /^[a-z0-9][a-z0-9-]*\.cloudflareaccess\.com$/;
 const CLOCK_SKEW_SECONDS = 60;
 const KEYS_TTL_MS = 10 * 60 * 1000;
 const KEYS_MIN_REFRESH_MS = 60 * 1000;
+const CERTS_TIMEOUT_MS = 5000;
 
 export function isValidTeamDomain(value: string): boolean {
   return TEAM_DOMAIN_PATTERN.test(value);
@@ -125,8 +126,11 @@ export function createRemoteKeyProvider(
   now: () => number = Date.now,
 ): AccessKeyProvider {
   const cache = new Map<string, { keys: AccessKey[]; at: number }>();
-  async function load(teamDomain: string): Promise<AccessKey[]> {
-    const response = await fetchImpl(`https://${teamDomain}/cdn-cgi/access/certs`);
+  const inflight = new Map<string, Promise<AccessKey[]>>();
+  async function fetchKeys(teamDomain: string): Promise<AccessKey[]> {
+    const response = await fetchImpl(`https://${teamDomain}/cdn-cgi/access/certs`, {
+      signal: AbortSignal.timeout(CERTS_TIMEOUT_MS),
+    });
     if (!response.ok) throw new Error(`certs ${response.status}`);
     const body = (await response.json()) as { keys?: Array<JsonWebKey & { kid?: string }> };
     const keys = (body.keys ?? [])
@@ -134,6 +138,14 @@ export function createRemoteKeyProvider(
       .map((k) => ({ kid: k.kid as string, jwk: k }));
     cache.set(teamDomain, { keys, at: now() });
     return keys;
+  }
+  /** 同時に来た取得要求は1回の取得にまとめる（certs への並行アクセスを避ける）。 */
+  function load(teamDomain: string): Promise<AccessKey[]> {
+    const running = inflight.get(teamDomain);
+    if (running) return running;
+    const p = fetchKeys(teamDomain).finally(() => inflight.delete(teamDomain));
+    inflight.set(teamDomain, p);
+    return p;
   }
   return async (teamDomain, kid) => {
     const cached = cache.get(teamDomain);

@@ -35,6 +35,8 @@
     "APP_ENV": "preview",
     "DEMO_MODE": "1",
     "AUTH_MODE": "access",
+    // Access の team domain（例: team.cloudflareaccess.com）。ACCESS_AUD は Secret で設定する。
+    "ACCESS_TEAM_DOMAIN": "<team>.cloudflareaccess.com",
   },
   "observability": {
     "enabled": true,

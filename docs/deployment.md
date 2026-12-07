@@ -8,12 +8,12 @@
 - `wrangler.jsonc` / `wrangler.toml` の作成
 - `wrangler deploy` 等の配備コマンド
 
-そのため **Cloudflare Preview への配備と Preview 上の実動作確認は未実施**です。ローカルでは `pnpm ci:local` で全品質ゲートを実行済みです。
+（2026-12-06 時点の記録。その後 Staging には配備済みで、現状は §0.3 の表が正）そのため当時は **Cloudflare Preview への配備と実動作確認が未実施**でした。ローカルでは `pnpm ci:local` で全品質ゲートを実行済みです。
 
 **進捗（2026-12-06）**:
 
 - D1 `dtcp-5d-evm-preview` を作成し、`001_initial` と `002_app_users` を適用済み（APAC / 16テーブル / `projects=0` / `app_users` 空）。
-- カスタムドメインは `evm-stg.mirai-dx-platform.com`（Staging）、`evm.mirai-dx-platform.com`（本番初期）を採用。
+- カスタムドメインは `evm-stg.mirai-dx-platform.com`（Staging）を採用。`evm.mirai-dx-platform.com` は D25 第1段階（承認PR #21）が使用中で、旧MVPの本番化は対象外。
 - 2026-12-06 時点の記録（履歴）: Access 2名限定と admin/user ロールは実装・ローカル検証済み。当時は Accessアプリの作成とWorker配備が未実施だった。その後 Staging（`evm-stg`）には Accessアプリ作成・Worker配備・Seed 適用が済み、CI は #14 で設定済み（下の §0.3 の表が現状）。この PR のコード（JWT 検証）は未配備。
 
 ### 0.1 許可解除の条件（環境管理者向け）
@@ -29,7 +29,7 @@
 PreviewはCloudflare Access（One-time PIN）で保護するため、`scripts/preview-smoke.mjs` のパスワードログインは使えない。Previewでは次のいずれかで確認する。
 
 1. **手動ブラウザE2E（推奨）**: Accessで2名がログイン → ダッシュボード → 完了確定 → 承認（管理者）→ 再読込 → 利用者403。
-2. 自動化する場合はAccessサービスターンと、アプリ側のサービスID→ロール対応を別途設計する（本MVPでは未実装）。
+2. 自動化する場合はAccessサービストークンと、アプリ側のサービスID→ロール対応を別途設計する（本MVPでは未実装）。
 
 `scripts/preview-smoke.mjs` はローカル（`AUTH_MODE=password`）のAPIスモークとして使う。ローカルdry-runは12/12 PASS済み。
 
@@ -48,24 +48,24 @@ PreviewはCloudflare Access（One-time PIN）で保護するため、`scripts/pr
 | メール一致       | Accessグループの2名と `app_users` の2名が**完全一致**                                                                 |
 | Secrets          | `ADMIN_EMAIL` / `USER_EMAIL` 設定済み（値は非表示）                                                                   |
 | 未確認           | **実Accessログイン（OTP）後の画面操作**。手動で2名がログインして確認する必要がある                                    |
-| 本番初期         | `evm.mirai-dx-platform.com` は**未作成**（Staging確認後）                                                             |
+| 本番             | `evm.mirai-dx-platform.com` は D25 第1段階が使用中（旧MVPの本番化は対象外）                                           |
 | CI               | `.github/workflows/ci.yml` を作成済み。**GitHub上の実行はこれから**                                                   |
 
 証拠: `docs/evidence/preview/access-login.png`（Accessログイン画面）
 
 ## 1. 環境
 
-| 環境               | 用途               | 基盤                        | DB                          | 公開範囲                                      |
-| ------------------ | ------------------ | --------------------------- | --------------------------- | --------------------------------------------- |
-| local              | 開発・検証         | Node 22 + Hono              | PostgreSQL 16（`dtcp_mvp`） | 127.0.0.1 のみ                                |
-| staging            | MVP/Staging        | Cloudflare Workers + Assets | D1（`dtcp-5d-evm-preview`） | `evm-stg.mirai-dx-platform.com`（Access 2名） |
-| production initial | 本番初期（未作成） | Cloudflare Workers + Assets | 別D1を想定                  | `evm.mirai-dx-platform.com`（Access 2名）     |
+| 環境       | 用途        | 基盤                                                                 | DB                          | 公開範囲                                      |
+| ---------- | ----------- | -------------------------------------------------------------------- | --------------------------- | --------------------------------------------- |
+| local      | 開発・検証  | Node 22 + Hono                                                       | PostgreSQL 16（`dtcp_mvp`） | 127.0.0.1 のみ                                |
+| staging    | MVP/Staging | Cloudflare Workers + Assets                                          | D1（`dtcp-5d-evm-preview`） | `evm-stg.mirai-dx-platform.com`（Access 2名） |
+| production | 対象外      | D25 第1段階（Worker `dtcp-d25`）が `evm` を使用。旧MVPは本番化しない | -                           | -                                             |
 
-本番正式環境・本番DNSの大規模変更・課金プラン変更は行わない。カスタムドメインは本MVPの承認範囲（`docs/cloudflare-domain-access.md`）。
+本番正式環境・本番DNSの変更・課金プラン変更は行わない。旧MVPは Staging（`evm-stg`）のみ。`evm` は D25 が使用中で、その変更は別の承認PRで扱う。
 
 ## 2. Staging配備手順（DEPLOY許可後）
 
-前提: `wrangler` が対象アカウントにログイン済み。`docs/wrangler.example.jsonc` を `wrangler.jsonc` として配置する（`routes` / `workers_dev:false` / `AUTH_MODE=access` を含む）。
+前提: `wrangler` が対象アカウントにログイン済み。リポジトリ直下の `wrangler.jsonc`（`routes` / `workers_dev:false` / `preview_urls:false` / `AUTH_MODE=access` / `ACCESS_TEAM_DOMAIN`）を使う。`docs/wrangler.example.jsonc` は雛形で、そのまま上書きしない。
 
 ```bash
 # 1) D1 は作成済み。未適用のMigrationだけ確認
@@ -83,9 +83,9 @@ printf '%s' "$ADMIN_EMAIL" | wrangler secret put ADMIN_EMAIL
 printf '%s' "$USER_EMAIL" | wrangler secret put USER_EMAIL
 # ローカル用のパスワードはPreviewでは不要（AUTH_MODE=access）
 
-# 4) Accessグループ 5D EVM Users とアプリ2件を作成
+# 4) Accessグループ 5D EVM Users とアプリ1件を作成（作成済み。再作成は不要）
 #    - 5D EVM (MVP/Staging): evm-stg.mirai-dx-platform.com
-#    - 5D EVM (Production Initial): evm.mirai-dx-platform.com
+#    - 本番 evm は D25 が使用中のため対象外
 #    - policy: include = ADMIN_EMAIL, USER_EMAIL
 #    - IdP: One-time PIN / session 24h / auto_redirect
 #    - workers_dev は無効のまま
@@ -106,8 +106,8 @@ AccessのCookieはブラウザのAccessセッションから取得するか、�
 - `d1_databases`: `binding: DB`、`database_name: dtcp-5d-evm-preview`、`database_id: 4eeefc37-…`
 - `workers_dev: false`
 - `routes`: `evm-stg.mirai-dx-platform.com`（`custom_domain: true`）
-- `vars`: `APP_ENV=preview`、`DEMO_MODE=1`、`AUTH_MODE=access`
-- Secrets: `ADMIN_EMAIL`、`USER_EMAIL`（実値はリポジトリに置かない）
+- `vars`: `APP_ENV=preview`、`DEMO_MODE=1`、`AUTH_MODE=access`、`ACCESS_TEAM_DOMAIN`
+- Secrets: `ADMIN_EMAIL`、`USER_EMAIL`、`ACCESS_AUD`（実値はリポジトリに置かない）
 - `observability.enabled: true`
 
 ## 4. 検証項目（Preview / Access）
@@ -135,7 +135,7 @@ AccessのCookieはブラウザのAccessセッションから取得するか、�
 - D1は1クエリ・バッチに上限。Seedは50件ずつ。
 - Accessモードではアプリのパスワードログインは無効。ローカルのみパスワード。
 - ログイン試行制限はパスワードモードのプロセス内メモリ。AccessモードはCloudflare側の認証。
-- 自動PreviewスモークはAccessサービスターン設計が必要（Backlog）。
+- 自動PreviewスモークはAccessサービストークン設計が必要（Backlog）。
 
 ## 7. 既知の制約
 
@@ -143,4 +143,4 @@ AccessのCookieはブラウザのAccessセッションから取得するか、�
 - 監視はWorkers Logsと `/api/health` のみ。アラート・SLOは未設定。
 - バックアップの自動化は未実装（手動export）。
 - Access JWT のアプリ側検証（署名・issuer・audience・期限）を実装済み（`src/server/access-jwt.ts`）。`workers_dev:false` と `preview_urls:false` でAccessを経由しない経路を閉じる。再配備の前に Secret `ACCESS_AUD` を設定すること（未設定だと fail closed）。
-- 本番初期環境 `evm` は未作成（Staging確認後）。
+- 本番 `evm` は D25 が使用中（旧MVPの本番化は対象外）。

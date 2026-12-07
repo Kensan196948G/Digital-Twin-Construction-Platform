@@ -105,4 +105,22 @@ describe('Access JWT 検証', () => {
     expect(await provider(TEAM_DOMAIN, 'nope')).toBeUndefined();
     expect(calls).toBe(2);
   });
+
+  it('同時に来た鍵取得は1回の certs 取得にまとめる', async () => {
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls += 1;
+      await new Promise((r) => setTimeout(r, 20));
+      return new Response(
+        JSON.stringify({ keys: [{ kid: 'k1', kty: 'RSA', n: 'x', e: 'AQAB' }] }),
+        {
+          status: 200,
+        },
+      );
+    }) as unknown as typeof fetch;
+    const provider = createRemoteKeyProvider(fetchImpl);
+    const results = await Promise.all([1, 2, 3].map(() => provider(TEAM_DOMAIN, 'k1')));
+    expect(results.every((r) => r?.kid === 'k1')).toBe(true);
+    expect(calls).toBe(1);
+  });
 });

@@ -1,6 +1,6 @@
 # Cloudflare ドメイン・Access・アカウント設計
 
-状態: **Staging適用済み（2026-12-06 / 選択1）・本番初期 `evm` は未作成**
+状態: **Staging適用済み（2026-12-06 / 選択1）**。`evm.mirai-dx-platform.com` は D25 第1段階（承認PR #21）が使用中で、旧MVPの本番化は対象外（本番 `evm` への Access 適用は別の承認PR #29 で扱う）
 対象: `mirai-dx-platform.com`（Cloudflare Zone: active / Free Website / APAC）
 アカウント: `<CLOUDFLARE_ACCOUNT>`
 
@@ -10,7 +10,7 @@ Stagingの適用結果:
 - Accessアプリ `5D EVM (MVP/Staging)`、グループ `5D EVM Users`（2名）、ポリシー `Allow 5D EVM users` を作成済み。
 - D1に `001` + `002` とSeed（app_users 2名）を適用済み。
 - Accessゲートは `302 → winter-lake-f4c9.cloudflareaccess.com`、偽装ヘッダでは本体非表示を実ブラウザで確認済み。
-- 実Accessログイン（OTP）後の画面操作は手動確認待ち。本番初期 `evm` は未作成。
+- 実Accessログイン（OTP）後の画面操作は手動確認待ち。
   実メールアドレスは**リポジトリに保存しない**。Cloudflare Accessと実行環境のSecretで設定する。
 
 ## 1. 実測したCloudflare環境
@@ -33,10 +33,10 @@ Stagingの適用結果:
 
 ## 2. 採用したホスト名
 
-| 環境        | URL                                     | 状態                     |
-| ----------- | --------------------------------------- | ------------------------ |
-| MVP/Staging | `https://evm-stg.mirai-dx-platform.com` | 未作成（DEPLOY許可待ち） |
-| 本番初期    | `https://evm.mirai-dx-platform.com`     | 未作成（Staging確認後）  |
+| 環境        | URL                                     | 状態                                                  |
+| ----------- | --------------------------------------- | ----------------------------------------------------- |
+| MVP/Staging | `https://evm-stg.mirai-dx-platform.com` | 適用済み（Access 保護・2026-12-06）                   |
+| 本番        | `https://evm.mirai-dx-platform.com`     | D25 第1段階が使用中（本書の対象外・Accessは別PR #29） |
 
 **記載式**
 
@@ -48,7 +48,6 @@ MVP/Staging : https://evm-stg.mirai-dx-platform.com
 Production  : https://evm.mirai-dx-platform.com
 
 Access app  : 5D EVM (MVP/Staging) — evm-stg.mirai-dx-platform.com
-Access app  : 5D EVM (Production Initial) — evm.mirai-dx-platform.com
 Worker route: { "pattern": "evm-stg.mirai-dx-platform.com", "custom_domain": true }
 ```
 
@@ -60,7 +59,7 @@ PRプレビューはワイルドカードAccess設計が必要になるため、
   - `<ADMIN_EMAIL>`（承認者・管理者）
   - `<USER_EMAIL>`（利用者）
 - 実値はCloudflare Accessのポリシーと、WorkerのSecret `ADMIN_EMAIL` / `USER_EMAIL` に設定する。**リポジトリ・PR・ログには書かない。**
-- 環境ごとにAccessアプリを作成（Staging / Production Initial）。どちらも上記グループのみ許可。
+- Accessアプリは Staging（`evm-stg`）に作成済み。本番 `evm`（D25）への適用は本書の対象外で、別の承認PR（#29）で扱う。いずれも上記グループのみ許可。
 - IdPは **One-time PIN** を既定（利用者はCloudflareアカウント不要）。管理者はCloudflare IdPも許可してよい。
 - `session_duration: 24h`、`auto_redirect_to_identity: true`、`app_launcher_visible: false`。
 - **`workers_dev: false`** にして `*.workers.dev` の直接アクセスを禁止し、Accessを通るカスタムドメインだけを公開する。
@@ -80,7 +79,7 @@ PRプレビューはワイルドカードAccess設計が必要になるため、
 - `AUTH_MODE=access`: Access の JWT を検証し、JWT の email を `app_users` と照合（メールのヘッダは使わない）。`AUTH_MODE=password`（ローカル）は現行の単一パスワードを維持し、管理者として扱う。
 - `requireAdmin()` を承認/却下・原価・対策・再ベースライン・Seed・監査・スナップショット・基準月・再計算に適用。
 - UI: 利用者ロールでは管理ナビ（対策・再ベースライン／監査）を非表示、承認ボタンを「承認は管理者」に置換。管理画面へ直接アクセスすると403相当の画面。
-- テスト: JWT 検証（正常・偽装ヘッダ・不正署名・別aud・期限切れ・別issuer）、未登録メール403、利用者403/管理者200のロールマトリクス。ブラウザE2Eで利用者・管理者のUIを確認済み（`docs/evidence/e2e/12〜14`）。
+- テスト: JWT 検証（正常・偽装ヘッダ・不正署名・別aud・期限切れ・別issuer）、未登録メール403、利用者403/管理者200のロールマトリクス。旧ヘッダ方式でのブラウザE2E（履歴・JWT方式では使用不可）で利用者・管理者のUIを確認した記録がある。JWT方式の実環境での確認は承認・Secret設定・再配備の後（`docs/evidence/e2e/12〜14`）。
 
 ## 5. 実装・適用手順（DEPLOY許可後）
 
@@ -90,16 +89,16 @@ PRプレビューはワイルドカードAccess設計が必要になるため、
 4. Workerをデプロイし、DNS/SSLの発行を確認。
 5. `/api/admin/seed` でデモデータと2ユーザーを投入。
 6. Access経由で2名だけがログインできること、`user` が承認できないことをE2Eで確認。
-7. `scripts/preview-smoke.mjs` はAccessモードでは手動ブラウザ確認（OTP）を併用する。自動化する場合はAccessサービスターンとアプリ側のサービスID対応を別途設計する。
+7. `scripts/preview-smoke.mjs` はAccessモードでは手動ブラウザ確認（OTP）を併用する。自動化する場合はAccessサービストークンとアプリ側のサービスID対応を別途設計する。
 
 ## 6. 承認・リスク
 
-- カスタムドメイン・公開DNSの変更、および認証・認可モデルの変更は高リスク変更。専用の **Approval PR** に分離する（本ブランチ/PR #2）。
+- カスタムドメイン・公開DNSの変更、および認証・認可モデルの変更は高リスク変更。専用の **Approval PR** に分離する（PR #30）。
 - ロールバック: Workerのrouteを外し、Accessアプリを削除。DNSレコードを削除。`app_users` は追加テーブルのため、旧版に戻しても既存データに影響しない。
 - 残リスク: メール変更時のグループ更新運用、Accessモードの自動スモーク（Service Token は未作成）。**反映順序**: ① Worker の Secret `ACCESS_AUD`（Access アプリの AUD タグ）を設定 → ② 再配備。①の前に再配備すると fail closed で全リクエストが拒否される。
 
 ## 7. 未確定事項
 
 - `<ADMIN_EMAIL>` / `<USER_EMAIL>` の実値をCloudflare AccessとWorker Secretへ設定する作業（リポジトリ外）。
-- ハーネスの **DEPLOY=critical** の解除（未反映のため、カスタムドメイン・Worker配備はまだ実行できない）。
-- 本番初期環境 `evm` をいつ作成するか（Staging確認後）。
+- Staging への再配備（Secret `ACCESS_AUD` の設定 → 再配備）は、本PRの承認後に実施する。
+- 本番 `evm` は D25 が使用中のため、旧MVPの本番化は行わない。

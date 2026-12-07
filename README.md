@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/status-MVP%20working-1a7f4b?style=flat-square" alt="status">
-  <img src="https://img.shields.io/badge/tests-61%20passing-1a7f4b?style=flat-square" alt="tests">
+  <img src="https://img.shields.io/badge/tests-188%20passing-1a7f4b?style=flat-square" alt="tests">
   <img src="https://img.shields.io/badge/E2E-25%20steps-1a7f4b?style=flat-square" alt="e2e">
   <img src="https://img.shields.io/badge/runtime-Node%2022%20%2F%20Workers-1f6feb?style=flat-square" alt="runtime">
   <img src="https://img.shields.io/badge/db-PostgreSQL%20%2F%20D1-245b9a?style=flat-square" alt="db">
@@ -149,7 +149,7 @@
 
 ## 🔐 認証とロール（2名限定）
 
-- **Cloudflare Access**（Staging/本番初期）で許可されたメールだけを通し、アプリ側の `app_users` で `admin` / `user` を判定します。
+- **Cloudflare Access**（Staging）で許可されたメールだけを通し、アプリ側の `app_users` で `admin` / `user` を判定します。
 - 利用者（`USER_EMAIL`）: ダッシュボード閲覧、完了確定の起票。承認・原価・再ベースライン・監査は不可。
 - 承認者・管理者（`ADMIN_EMAIL`）: 承認/却下、原価、対策、再ベースライン、監査、Seed。
 - 実メールアドレスはリポジトリに保存せず、`ADMIN_EMAIL` / `USER_EMAIL` をSecretで設定します。
@@ -250,7 +250,7 @@ pnpm dev:web
 | ESLint                     |  ✅ 0 errors  | `eslint .`                                                                                                                 |
 | Prettier                   |      ✅       | `prettier --check .`                                                                                                       |
 | Unit テスト                |   ✅ 17/17    | `tests/unit/evm.test.ts`                                                                                                   |
-| Integration テスト         |   ✅ 44/44    | PostgreSQL 12 + SQLite 12 + D1アダプタ 12 + Accessロール 8（`tests/integration/`）                                         |
+| Integration テスト         |   ✅ 46/46    | PostgreSQL 12 + SQLite 12 + D1アダプタ 12 + Accessロール 8（`tests/integration/`）                                         |
 | Production build           |      ✅       | Vite + esbuild（`dist/`）                                                                                                  |
 | Secret scan                | ✅ 0 findings | `scripts/secret-scan.mjs`                                                                                                  |
 | 実ブラウザ E2E             | ✅ 25ステップ | Chrome + Playwright、[スクリーンショット](docs/evidence/e2e/)                                                              |

@@ -6,10 +6,10 @@
 
 ### 認証モード
 
-| モード     | 用途               | 認証                                                                                                                                                 |
-| ---------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `access`   | Staging / 本番初期 | Cloudflare Access。`Cf-Access-Jwt-Assertion` の JWT を検証（署名・iss・aud・期限）し、JWT の email を `app_users` と照合（メールのヘッダは使わない） |
-| `password` | ローカル           | 単一利用者パスワード（SHA-256ハッシュ + HMAC Cookie）                                                                                                |
+| モード     | 用途     | 認証                                                                                                                                                 |
+| ---------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `access`   | Staging  | Cloudflare Access。`Cf-Access-Jwt-Assertion` の JWT を検証（署名・iss・aud・期限）し、JWT の email を `app_users` と照合（メールのヘッダは使わない） |
+| `password` | ローカル | 単一利用者パスワード（SHA-256ハッシュ + HMAC Cookie）                                                                                                |
 
 - `GET /api/auth/mode`（認証不要）: `{ "mode": "access" | "password", "appEnv": "..." }`
 - `access` モードでは `POST /api/auth/login` は **404**（パスワードログイン無効）。
@@ -59,6 +59,8 @@
 | `conflict`                       | 既に承認/却下済み                        |
 | `forbidden` / `forbidden_origin` | 権限・オリジン不一致                     |
 | `access_required`                | Access の JWT が無い                     |
+| `access_invalid`                 | Access の JWT の検証に失敗（401）        |
+| `access_unavailable`             | 認証基盤の設定が不完全（503）            |
 | `not_provisioned`                | Accessは通ったが `app_users` に未登録    |
 | `access_mode`                    | accessモードでパスワードログインを試行   |
 | `config_error`                   | 認証設定が未完了（fail closed）          |
