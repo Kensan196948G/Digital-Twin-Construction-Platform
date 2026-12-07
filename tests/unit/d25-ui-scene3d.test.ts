@@ -5,6 +5,7 @@ import {
   boxFaces,
   clampPitch,
   dragView,
+  HIGHLIGHT_COLOR,
   legendItems,
   PITCH_MAX,
   PITCH_MIN,
@@ -166,5 +167,38 @@ describe('d25-ui scene3d（視点操作・凡例）', () => {
     const items = legendItems();
     expect(items.map((i) => i.phase).sort()).toEqual(['done', 'pending', 'planned', 'wip']);
     expect(items.every((i) => /^#[0-9A-F]{6}$/i.test(i.color) && i.label.length > 0)).toBe(true);
+  });
+});
+
+describe('d25-ui scene3d（選択レイヤの強調）', () => {
+  it('強調指定したレイヤの面だけ強調色で塗る', () => {
+    const outs = [
+      {
+        layer: 'A',
+        pts: [
+          [0, 0],
+          [10, 0],
+          [10, 10],
+          [0, 10],
+        ] as Array<[number, number]>,
+      },
+      {
+        layer: 'B',
+        pts: [
+          [20, 0],
+          [30, 0],
+          [30, 10],
+          [20, 10],
+        ] as Array<[number, number]>,
+      },
+    ];
+    const polys = outlineScene(outs, 3, 0.6, 0.5, 'B');
+    expect(polys.filter((p) => p.sectionId === 'B').every((p) => p.fill === HIGHLIGHT_COLOR)).toBe(
+      true,
+    );
+    expect(polys.filter((p) => p.sectionId === 'A').every((p) => p.fill !== HIGHLIGHT_COLOR)).toBe(
+      true,
+    );
+    expect(outlineScene(outs).every((p) => p.fill !== HIGHLIGHT_COLOR)).toBe(true);
   });
 });

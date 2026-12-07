@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { layerRows } from '../../src/d25-ui/layers';
+import {
+  confirmHistory,
+  diffAssignments,
+  layerRows,
+  sortByConfidence,
+  type LayerRow,
+} from '../../src/d25-ui/layers';
 import { makeSite } from './d25-fixture';
 
 const ent = (layer: string) => ({
@@ -49,5 +55,45 @@ describe('d25-ui layers（F-08 確定の条件）', () => {
 
   it('レイヤが無ければ確定できない', () => {
     expect(finalAssignment([], {})).toBeNull();
+  });
+});
+
+describe('d25-ui layers（F-08の並び・差分・履歴）', () => {
+  const row = (layer: string, confidence: number): LayerRow => ({
+    layer,
+    entities: 1,
+    estimate: { code: 'RVT', confidence, band: 'check', why: [] },
+  });
+
+  it('確信度の低い順（同値はレイヤ名順）に並べ、元の配列は変えない', () => {
+    const src = [row('b', 0.9), row('c', 0.4), row('a', 0.4)];
+    expect(sortByConfidence(src).map((r) => r.layer)).toEqual(['a', 'c', 'b']);
+    expect(src.map((r) => r.layer)).toEqual(['b', 'c', 'a']);
+  });
+
+  it('割り当ての差分は追加・変更・削除に分かれる', () => {
+    const d = diffAssignments({ a: 'X', b: 'Y', c: 'Z' }, { a: 'X', b: 'W', d: 'V' });
+    expect(d.added).toEqual([{ layer: 'd', to: 'V' }]);
+    expect(d.changed).toEqual([{ layer: 'b', from: 'Y', to: 'W' }]);
+    expect(d.removed).toEqual([{ layer: 'c', from: 'Z' }]);
+    expect(diffAssignments({ a: 'X' }, { a: 'X' })).toEqual({
+      added: [],
+      removed: [],
+      changed: [],
+    });
+  });
+
+  it('確認履歴は監査ログの「AI確認」だけから作り、前回との差分を持つ。形が不正な記録は読まない', () => {
+    const rec = (seq: number, type: string, after: unknown) =>
+      ({ seq, at: `t${seq}`, actor: 'u', role: 'owner', type, after, prev: '', hash: '' }) as never;
+    const h = confirmHistory([
+      rec(1, 'AI確認', { a: 'X' }),
+      rec(2, '出来形承認', { z: 'Q' }),
+      rec(3, 'AI確認', { a: 'Y' }),
+      rec(4, 'AI確認', [1, 2]),
+    ]);
+    expect(h.map((e) => e.n)).toEqual([1, 2]);
+    expect(h[0]?.diff.added).toEqual([{ layer: 'a', to: 'X' }]);
+    expect(h[1]?.diff.changed).toEqual([{ layer: 'a', from: 'X', to: 'Y' }]);
   });
 });
