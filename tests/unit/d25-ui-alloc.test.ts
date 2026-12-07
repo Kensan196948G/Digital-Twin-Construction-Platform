@@ -47,3 +47,20 @@ describe('按分の監査記録（種別「按分」）', () => {
     expect(loaded.site.audit[0]?.type).toBe('按分');
   });
 });
+
+describe('役割切替の監査記録', () => {
+  it('種別「役割切替」を書き出して読み直せる', async () => {
+    const s = makeSite();
+    const rec = await makeRecord(s.audit, {
+      at: '2026-05-31T00:00:00Z',
+      actor: '工種責任者B',
+      role: 'owner',
+      type: '役割切替',
+      target: 'role',
+      before: { role: 'site-staff' },
+      after: { role: 'owner' },
+    });
+    const loaded = await loadProject(JSON.parse(exportProject({ ...s, audit: [rec] })));
+    expect(loaded.site.audit[0]?.type).toBe('役割切替');
+  });
+});

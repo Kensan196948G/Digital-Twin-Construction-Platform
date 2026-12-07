@@ -28,7 +28,7 @@ import { applyRates } from './alloc';
 import { demoSite } from './demo';
 import { BY_JA, scheduleView, type ScheduleView } from './schedule';
 import { BAND_JA, finalAssignment, layerRows, unresolved } from './layers';
-import { restoreLocal, saveLocal } from './store';
+import { restoreFailed, restoreLocal, saveLocal } from './store';
 import { buildScene, drawScene, outlineScene, outlinesOf } from './scene3d';
 import { recordVideo, VIDEO_SIZE } from './video';
 import { currentMonth, totalMonths, twinRows, twinSvg } from './twin';
@@ -61,6 +61,7 @@ const SCREENS = [
 const ROLES: Array<[Role, string]> = [
   ['site-staff', '現場担当（起票）'],
   ['owner', '工種責任者（承認）'],
+  ['cost', '費用担当（按分）'],
   ['viewer', '閲覧のみ'],
 ];
 
@@ -953,16 +954,40 @@ function body(): HTMLElement {
   }
 }
 
+const USER_OF: Record<Role, string> = {
+  'site-staff': '現場担当A',
+  owner: '工種責任者B',
+  cost: '費用担当D',
+  dx: 'DX担当E',
+  viewer: '閲覧者C',
+};
+
+/** 役割の切替は二者承認の検証材料になるため、監査ログに残す（BD）。 */
+async function switchRole(next: Role): Promise<void> {
+  if (next === st.role) return;
+  const rec = await makeRecord(st.site.audit, {
+    at: now(),
+    actor: USER_OF[next],
+    role: next,
+    type: '役割切替',
+    target: 'role',
+    before: { role: st.role, user: st.user },
+    after: { role: next, user: USER_OF[next] },
+  });
+  st.site = { ...st.site, audit: [...st.site.audit, rec] };
+  st.role = next;
+  st.user = USER_OF[next];
+  void saveLocal(st.site);
+  render();
+}
+
 function render(): void {
   const roleSel = h(
     'select',
     {
       'aria-label': '利用者の役割',
       onchange: (e) => {
-        const v = (e.target as HTMLSelectElement).value as Role;
-        st.role = v;
-        st.user = v === 'site-staff' ? '現場担当A' : v === 'owner' ? '工種責任者B' : '閲覧者C';
-        render();
+        void switchRole((e.target as HTMLSelectElement).value as Role);
       },
     },
     ...ROLES.map(([v, l]) => {
@@ -1000,7 +1025,17 @@ function render(): void {
     roleSel,
     h(
       'button',
-      { class: 'btn pri', onclick: () => void act(() => recalc(st.site, actor(), now())) },
+      {
+        class: 'btn pri',
+        onclick: () => {
+          if (st.role === 'viewer') {
+            st.msg = '閲覧のみの役割では再計算できません。';
+            render();
+            return;
+          }
+          void act(() => recalc(st.site, actor(), now()));
+        },
+      },
       '再計算',
     ),
   );
@@ -1025,5 +1060,10 @@ void restoreLocal().then((site) => {
   if (!site || st.site !== initialSite) return;
   st.site = site;
   st.msg = '前回の作業を端末から復元しました。';
+  render();
+});
+void restoreFailed.then((failed) => {
+  if (!failed) return;
+  st.msg = '前回の保存データを読み込めませんでした。上書き前に別枠へ退避しています。';
   render();
 });

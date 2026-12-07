@@ -12,7 +12,16 @@ export type ProgressState = 'pending' | 'approved' | 'rejected' | 'cancelled';
 export type Level = 'good' | 'warn' | 'bad';
 export type Certainty = '確定値' | '推定を含む' | '参考値';
 export type AuditType =
-  '取り込み' | 'AI確認' | '起票' | '承認' | '却下' | '対策' | 'ベースライン' | '再計算' | '按分';
+  | '取り込み'
+  | 'AI確認'
+  | '起票'
+  | '承認'
+  | '却下'
+  | '対策'
+  | 'ベースライン'
+  | '再計算'
+  | '按分'
+  | '役割切替';
 export type Role = 'site-staff' | 'owner' | 'cost' | 'dx' | 'viewer';
 
 export interface WorkType {
