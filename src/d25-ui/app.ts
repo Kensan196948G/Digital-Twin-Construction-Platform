@@ -26,6 +26,7 @@ import {
 } from '../d25';
 import { applyRates } from './alloc';
 import { demoSite } from './demo';
+import { BY_JA, scheduleView, type ScheduleView } from './schedule';
 import { BAND_JA, finalAssignment, layerRows, unresolved } from './layers';
 import { restoreLocal, saveLocal } from './store';
 import { buildScene, drawScene, outlineScene, outlinesOf } from './scene3d';
@@ -345,6 +346,73 @@ function workflow(): HTMLElement {
       ),
     ),
     dxfCard(),
+    scheduleCard(),
+  );
+}
+
+let schedule: ScheduleView | null = null;
+
+/** 工程表（CSV）を読み、施工区分との結合と警告（W-LNK-002/003）を表示する。 */
+function scheduleCard(): HTMLElement {
+  const input = h('input', {
+    type: 'file',
+    accept: '.csv,text/csv',
+    'aria-label': '工程表（CSV）を開く',
+  }) as HTMLInputElement;
+  input.addEventListener('change', () => {
+    const f = input.files?.[0];
+    if (!f) return;
+    void f.arrayBuffer().then((buf) => {
+      try {
+        schedule = scheduleView(st.site, decodeText(new Uint8Array(buf)).text);
+        st.msg = '';
+      } catch (e) {
+        schedule = null;
+        st.msg =
+          e instanceof D25Error ? `${e.message}（${e.code}）` : '工程表を読み込めませんでした。';
+      }
+      render();
+    });
+  });
+  const v = schedule;
+  const rows = v
+    ? v.rows.map((r) => {
+        const ls = v.links.filter((l) => l.rowId === r.id);
+        return [
+          r.id,
+          r.name,
+          `${r.start}〜${r.end}`,
+          ls.length ? ls.map((l) => `${l.sectionId}（${BY_JA[l.by]}）`).join('、') : '結べません',
+        ];
+      })
+    : [];
+  return h(
+    'div',
+    { class: 'card' },
+    h('h3', {}, '工程表の取り込みと施工区分への結合'),
+    h('div', { class: 'form' }, input),
+    v ? table(['行', '名称', '期間', '結合先（根拠）'], rows) : '',
+    v && v.unlinkedRows.length
+      ? h(
+          'div',
+          { class: 'err' },
+          `工程の行 ${v.unlinkedRows.join('、')} がどの施工区分にも結べません（W-LNK-002）。`,
+        )
+      : '',
+    v && v.unlinkedSections.length
+      ? h(
+          'div',
+          { class: 'err' },
+          `施工区分 ${v.unlinkedSections.join('、')} がどの工程にも結べません（W-LNK-003）。`,
+        )
+      : '',
+    v && v.skipped.length
+      ? h(
+          'p',
+          { class: 'note' },
+          `読めなかった行 ${v.skipped.length}件：${v.skipped.map((x) => `${x.line}行目 ${x.reason}`).join('、')}`,
+        )
+      : '',
   );
 }
 
