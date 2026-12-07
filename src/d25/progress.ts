@@ -35,7 +35,7 @@ async function withAudit(site: Site, input: AuditInput): Promise<Site> {
   return { ...site, audit: [...site.audit, rec] };
 }
 
-function takeSnapshot(site: Site, at: string, reason: Snapshot['reason']): Site {
+export function takeSnapshot(site: Site, at: string, reason: Snapshot['reason']): Site {
   const k = calc(site);
   const detail =
     reason === 'approve'
