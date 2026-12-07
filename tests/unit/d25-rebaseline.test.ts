@@ -7,6 +7,7 @@ import {
   loadProject,
   makeBaseline,
   rebaseline,
+  rebaselineRows,
   recordCountermeasure,
   submit,
   verifyChain,
@@ -159,5 +160,42 @@ describe('recordCountermeasure（F-19）', () => {
       'E-CMS-001',
     );
     await expectCode(recordCountermeasure(makeSite(), staff, input), 'E-CMS-002');
+  });
+});
+
+describe('rebaselineRows（予算0の区分）', () => {
+  it('予算0の区分があってもPVがNaNにならず、JSONで保存・再読込できる', async () => {
+    const s0 = makeSite();
+    const base = s0.baselines[0] as (typeof s0.baselines)[number];
+    const s = {
+      ...s0,
+      sections: [
+        ...s0.sections,
+        {
+          id: 'R01-RVT-C',
+          workType: 'RVT',
+          sta: [400, 500] as [number, number],
+          qty: 10,
+          unit: 'm2' as const,
+        },
+      ],
+      baselines: [
+        {
+          ...base,
+          rows: [1, 2, 3, 4, 5, 6].flatMap((m) =>
+            s0.sections.concat([{ id: 'R01-RVT-C' } as never]).map((x) => ({
+              sectionId: x.id,
+              m,
+              pv: m * 10,
+            })),
+          ),
+        },
+      ],
+    };
+    const rows = rebaselineRows(s, s.baselines[0] as never, 2);
+    expect(rows.every((r) => Number.isFinite(r.pv))).toBe(true);
+    const c = rows.filter((r) => r.sectionId === 'R01-RVT-C');
+    expect(c.length).toBe(6);
+    expect(c.every((r) => r.pv === 0)).toBe(true);
   });
 });

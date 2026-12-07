@@ -50,7 +50,8 @@ export function rebaselineRows(
     const sumW = w.reduce((a, x) => a + x, 0);
     let acc = 0;
     for (let m = T + 1; m <= last; m++) {
-      acc += (w[m - T - 1] as number) / sumW;
+      // 予算0の区分などで重みが全て0なら、残工事を月数で均等に配分する（0除算でNaNにしない）
+      acc += sumW > 0 ? (w[m - T - 1] as number) / sumW : 1 / (last - T);
       out.push({ sectionId: s.id, m, pv: m === last ? b : ev + (b - ev) * acc });
     }
   }
