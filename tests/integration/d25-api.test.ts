@@ -731,7 +731,10 @@ async function createPgSchemaDatabase(): Promise<TestDatabase> {
     await pool.query(`DROP SCHEMA IF EXISTS ${PG_SCHEMA} CASCADE`);
     await pool.query(`CREATE SCHEMA ${PG_SCHEMA}`);
   });
-  const handle = createPgDb(`${base}&options=-csearch_path%3D${PG_SCHEMA}`);
+  // 既存のクエリ（host=/var/run/postgresql 等）を壊さず options を追加する
+  const url = new URL(base);
+  url.searchParams.set('options', `-csearch_path=${PG_SCHEMA}`);
+  const handle = createPgDb(url.toString());
   await migrate(handle.db);
   return { label: `postgres:${PG_SCHEMA}`, handle, db: handle.db };
 }
