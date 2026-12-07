@@ -14,8 +14,7 @@
 
 - D1 `dtcp-5d-evm-preview` を作成し、`001_initial` と `002_app_users` を適用済み（APAC / 16テーブル / `projects=0` / `app_users` 空）。
 - カスタムドメインは `evm-stg.mirai-dx-platform.com`（Staging）、`evm.mirai-dx-platform.com`（本番初期）を採用。
-- Access 2名限定と admin/user ロールは実装・ローカル検証済み。Cloudflare Accessアプリの作成とWorker配備は未実施。
-- 残るブロックは **`wrangler.jsonc` の作成・CIワークフローの作成・`wrangler deploy`** の3つ。
+- 2026-12-06 時点の記録（履歴）: Access 2名限定と admin/user ロールは実装・ローカル検証済み。当時は Accessアプリの作成とWorker配備が未実施だった。その後 Staging（`evm-stg`）には Accessアプリ作成・Worker配備・Seed 適用が済み、CI は #14 で設定済み（下の §0.3 の表が現状）。この PR のコード（JWT 検証）は未配備。
 
 ### 0.1 許可解除の条件（環境管理者向け）
 
@@ -72,11 +71,14 @@ PreviewはCloudflare Access（One-time PIN）で保護するため、`scripts/pr
 # 1) D1 は作成済み。未適用のMigrationだけ確認
 wrangler d1 execute dtcp-5d-evm-preview --remote --file=db/migrations/002_app_users.sql
 
-# 2) ビルドと配備
+# 2) Secret ACCESS_AUD を先に設定（Access アプリの Application Audience タグ。未設定のまま配備すると fail closed で全APIが 401）
+printf '%s' "$ACCESS_AUD" | wrangler secret put ACCESS_AUD
+
+# 3) ビルドと配備
 pnpm build
 wrangler deploy
 
-# 3) Secrets（値はstdinで渡し、引数・ログに残さない）
+# 4) その他の Secrets（値はstdinで渡し、引数・ログに残さない）
 printf '%s' "$ADMIN_EMAIL" | wrangler secret put ADMIN_EMAIL
 printf '%s' "$USER_EMAIL" | wrangler secret put USER_EMAIL
 # ローカル用のパスワードはPreviewでは不要（AUTH_MODE=access）

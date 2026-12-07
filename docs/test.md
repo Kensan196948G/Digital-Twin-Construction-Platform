@@ -75,7 +75,7 @@ E2E_BASE_URL='http://127.0.0.1:8790' E2E_PASSWORD='<demo-password>' pnpm e2e:loc
 10. 監査ログ 5行、部材・予算の紐づけ率90%
 11. ブラウザのJSエラーなし
 
-### AccessロールE2E（`tests/e2e/access-roles.mjs`, 4シナリオ）
+### AccessロールE2E（`tests/e2e/access-roles.mjs`, 4シナリオ）— 履歴（旧ヘッダ方式。JWT方式の現在は `tests/integration/auth-access.test.ts` が正。実環境のロール別確認は承認・Secret設定・再配備の後に実施）
 
 `AUTH_MODE=access` のローカルAPIにヘッダを注入し、次を確認する。
 
@@ -108,20 +108,20 @@ E2E_BASE_URL='http://127.0.0.1:8790' E2E_PASSWORD='<demo-password>' pnpm e2e:loc
 
 ## 3. 実行結果（2026-12-06 時点）
 
-| 検査                      | 結果                                | 証拠                                                 |
-| ------------------------- | ----------------------------------- | ---------------------------------------------------- |
-| `pnpm typecheck`          | ✅ 成功（exit 0）                   | `tsc --noEmit`                                       |
-| `pnpm lint`               | ✅ 0 errors                         | `eslint .`                                           |
-| `pnpm format:check`       | ✅ 成功                             | `prettier --check .`                                 |
-| `pnpm test:unit`          | ✅ 17/17                            | vitest                                               |
-| `pnpm test:integration`   | ✅ 44/44（API 36 + Accessロール 8） | vitest                                               |
-| `pnpm build`              | ✅ 成功                             | Vite + esbuild（`dist/client`, `dist/worker.js`）    |
-| `pnpm secret:scan`        | ✅ 0 findings                       | `scripts/secret-scan.mjs`                            |
-| 実ブラウザE2E             | ✅ 25/25ステップ                    | `tests/e2e/smoke.mjs` / `docs/evidence/e2e/`         |
-| AccessロールE2E           | ✅ 4シナリオ                        | `tests/e2e/access-roles.mjs` / `12〜14.png`          |
-| OpenDesign anti-slop lint | ✅ 0 findings                       | `lintArtifact`（`docs/design/ui-mockup.html`）       |
-| GitHub Actions CI         | 🚧 未設定                           | ハーネスの DEPLOY ポリシーで workflow を作成できない |
-| Cloudflare Preview 実動作 | 🚧 未実施                           | 同上。Preview URL・SHA・確認日時は未取得             |
+| 検査                            | 結果                               | 証拠                                              |
+| ------------------------------- | ---------------------------------- | ------------------------------------------------- |
+| `pnpm typecheck`                | ✅ 成功（exit 0）                  | `tsc --noEmit`                                    |
+| `pnpm lint`                     | ✅ 0 errors                        | `eslint .`                                        |
+| `pnpm format:check`             | ✅ 成功                            | `prettier --check .`                              |
+| `pnpm test:unit`                | ✅ 187/187（PR #30 の head）       | vitest                                            |
+| `pnpm test:integration`         | ✅ 46/46（API 36 + Access/JWT 10） | vitest                                            |
+| `pnpm build`                    | ✅ 成功                            | Vite + esbuild（`dist/client`, `dist/worker.js`） |
+| `pnpm secret:scan`              | ✅ 0 findings                      | `scripts/secret-scan.mjs`                         |
+| 実ブラウザE2E                   | ✅ 25/25ステップ                   | `tests/e2e/smoke.mjs` / `docs/evidence/e2e/`      |
+| AccessロールE2E（旧ヘッダ方式） | 🗄️ 履歴・JWT方式では使用不可       | `tests/e2e/access-roles.mjs` / `12〜14.png`       |
+| OpenDesign anti-slop lint       | ✅ 0 findings                      | `lintArtifact`（`docs/design/ui-mockup.html`）    |
+| GitHub Actions CI               | ✅ 設定済み（#14）                 | 必須チェック `verify`                             |
+| Cloudflare Preview 実動作       | 🚧 未実施                          | 同上。Preview URL・SHA・確認日時は未取得          |
 
 ### E2Eスクリーンショット（証拠）
 

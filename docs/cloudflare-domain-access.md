@@ -64,7 +64,7 @@ PRプレビューはワイルドカードAccess設計が必要になるため、
 - IdPは **One-time PIN** を既定（利用者はCloudflareアカウント不要）。管理者はCloudflare IdPも許可してよい。
 - `session_duration: 24h`、`auto_redirect_to_identity: true`、`app_launcher_visible: false`。
 - **`workers_dev: false`** にして `*.workers.dev` の直接アクセスを禁止し、Accessを通るカスタムドメインだけを公開する。
-- アプリは `Cf-Access-Jwt-Assertion`（Access の JWT）を検証し、署名（RS256・team domain の certs）・issuer・audience（`ACCESS_AUD`）・有効期限を確認したうえで、JWT の email を `app_users` と照合する。メールのヘッダ（`Cf-Access-Authenticated-User-Email`）は偽装できるため使わない。`workers_dev:false` と `preview_urls:false` でAccessを経由しない経路も閉じる。`ACCESS_TEAM_DOMAIN` / `ACCESS_AUD` が未設定なら fail closed（起動時検証・503）。
+- アプリは `Cf-Access-Jwt-Assertion`（Access の JWT）を検証し、署名（RS256・team domain の certs）・issuer・audience（`ACCESS_AUD`）・有効期限を確認したうえで、JWT の email を `app_users` と照合する。メールのヘッダ（`Cf-Access-Authenticated-User-Email`）は偽装できるため使わない。`workers_dev:false` と `preview_urls:false` でAccessを経由しない経路も閉じる。`ACCESS_TEAM_DOMAIN` / `ACCESS_AUD` が未設定なら fail closed（JWT 検証が常に失敗し、`401 access_invalid`）。
 
 ## 4. アプリ内アカウント・ロール（実装済み）
 
@@ -77,10 +77,10 @@ PRプレビューはワイルドカードAccess設計が必要になるため、
 実装:
 
 - `db/migrations/002_app_users.sql`: `app_users(email, role, display_name, is_active, created_at)`（追加型）。
-- `AUTH_MODE=access`: Accessヘッダのメールを `app_users` と照合。`AUTH_MODE=password`（ローカル）は現行の単一パスワードを維持し、管理者として扱う。
+- `AUTH_MODE=access`: Access の JWT を検証し、JWT の email を `app_users` と照合（メールのヘッダは使わない）。`AUTH_MODE=password`（ローカル）は現行の単一パスワードを維持し、管理者として扱う。
 - `requireAdmin()` を承認/却下・原価・対策・再ベースライン・Seed・監査・スナップショット・基準月・再計算に適用。
 - UI: 利用者ロールでは管理ナビ（対策・再ベースライン／監査）を非表示、承認ボタンを「承認は管理者」に置換。管理画面へ直接アクセスすると403相当の画面。
-- テスト: Accessヘッダのマッピング、未登録メール403、利用者403/管理者200のロールマトリクス。ブラウザE2Eで利用者・管理者のUIを確認済み（`docs/evidence/e2e/12〜14`）。
+- テスト: JWT 検証（正常・偽装ヘッダ・不正署名・別aud・期限切れ・別issuer）、未登録メール403、利用者403/管理者200のロールマトリクス。ブラウザE2Eで利用者・管理者のUIを確認済み（`docs/evidence/e2e/12〜14`）。
 
 ## 5. 実装・適用手順（DEPLOY許可後）
 

@@ -6,14 +6,14 @@
 
 ### 認証モード
 
-| モード     | 用途               | 認証                                                                          |
-| ---------- | ------------------ | ----------------------------------------------------------------------------- |
-| `access`   | Staging / 本番初期 | Cloudflare Access。`Cf-Access-Authenticated-User-Email` を `app_users` と照合 |
-| `password` | ローカル           | 単一利用者パスワード（SHA-256ハッシュ + HMAC Cookie）                         |
+| モード     | 用途               | 認証                                                                                                                                                 |
+| ---------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `access`   | Staging / 本番初期 | Cloudflare Access。`Cf-Access-Jwt-Assertion` の JWT を検証（署名・iss・aud・期限）し、JWT の email を `app_users` と照合（メールのヘッダは使わない） |
+| `password` | ローカル           | 単一利用者パスワード（SHA-256ハッシュ + HMAC Cookie）                                                                                                |
 
 - `GET /api/auth/mode`（認証不要）: `{ "mode": "access" | "password", "appEnv": "..." }`
 - `access` モードでは `POST /api/auth/login` は **404**（パスワードログイン無効）。
-- `access` モードでヘッダが無い場合は `401 access_required`、未登録メールは `403 not_provisioned`。
+- `access` モードで JWT（`Cf-Access-Jwt-Assertion`）が無い場合は `401 access_required`、JWT の検証に失敗（署名・iss・aud・期限・設定不備）した場合は `401 access_invalid`、未登録メールは `403 not_provisioned`。
 - `password` モードでは `POST /api/auth/login` に `{ "password": "..." }` を送ると HttpOnly Cookie を返す。失敗5回/5分で `429`。
 - 書き込み系で `Origin` が同一でない場合は `403 forbidden_origin`。
 - `GET /api/me` は `email` / `role` / `authMode` を返す。
@@ -58,7 +58,7 @@
 | `not_found`                      | 現場・部材・イベントが存在しない         |
 | `conflict`                       | 既に承認/却下済み                        |
 | `forbidden` / `forbidden_origin` | 権限・オリジン不一致                     |
-| `access_required`                | Accessヘッダが無い                       |
+| `access_required`                | Access の JWT が無い                     |
 | `not_provisioned`                | Accessは通ったが `app_users` に未登録    |
 | `access_mode`                    | accessモードでパスワードログインを試行   |
 | `config_error`                   | 認証設定が未完了（fail closed）          |

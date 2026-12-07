@@ -62,7 +62,7 @@ buildDashboard → DTO → JSON（保存は metric_snapshots にupsert）
 
 ## 3. 認証・セキュリティ
 
-- **accessモード（Staging/本番初期）**: Cloudflare Accessが許可したメールだけを通し、`Cf-Access-Authenticated-User-Email` を `app_users`（admin/user）と照合する。`workers_dev: false` で `*.workers.dev` を閉じ、Access経由のカスタムドメインだけを公開する。
+- **accessモード（Staging/本番初期）**: Cloudflare Accessが許可したメールだけを通し、`Cf-Access-Jwt-Assertion` の JWT（署名・iss・aud・期限を検証）の email を `app_users`（admin/user）と照合する。`workers_dev: false` で `*.workers.dev` を閉じ、Access経由のカスタムドメインだけを公開する。
 - **passwordモード（ローカル）**: 単一利用者。`APP_PASSWORD_SHA256`（64桁hex）と入力のSHA-256を定時間比較し、HMAC署名Cookieを発行する。
 - 管理操作（承認/却下・原価・対策・再ベースライン・監査・Seed）は `requireAdmin` で保護。利用者は403。
 - `Origin` が同一でない書き込みは403。パスワードのログイン試行は5回/5分に制限（ローカルのみ）。
@@ -101,7 +101,7 @@ buildDashboard → DTO → JSON（保存は metric_snapshots にupsert）
 
 - **決定**: Staging/本番初期はCloudflare Accessで2メールのみ許可し、アプリ側の `app_users` で `admin` / `user` を判定する。`workers_dev: false` とし、Access経由のカスタムドメインだけを公開する。
 - **理由**: 利用者は2名（利用者・承認者/管理者）に限定する要件。Accessで外側を絞り、アプリはロールで操作権限を分ける。パスワード共有をなくし、退職・変更時はAccessポリシーと `app_users` で管理できる。
-- **制約**: Accessヘッダの信頼に依存（`workers_dev:false` で経路を限定）。JWT検証はBacklog。メール変更はAccessグループとSecretの更新が必要。ローカルはpasswordモードを維持。
+- **制約**: Access の JWT を検証する（`workers_dev:false`・`preview_urls:false` でAccessを経由しない経路も閉じる）。メール変更はAccessグループとSecretの更新が必要。ローカルはpasswordモードを維持。
 
 ## 5. 既知の制約
 
