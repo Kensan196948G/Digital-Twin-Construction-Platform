@@ -13,3 +13,4 @@ playwright-report/
 tmp/
 .task-state/
 .playwright-mcp/
+.memsearch/

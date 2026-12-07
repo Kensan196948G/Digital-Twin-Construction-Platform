@@ -50,7 +50,24 @@ function parseJson(value: string): Record<string, unknown> | undefined {
   }
 }
 
-export type AccessJwtResult = { ok: true; email: string } | { ok: false; reason: string };
+/**
+ * 検証済み identity。
+ * - 人間: `kind: 'user'` と `email`（Access が SSO で得たメールアドレス）
+ * - サービストークン: `kind: 'service'` と `serviceTokenId`（JWT の common_name = Client ID）。
+ *   `email` は `service-token:<serviceTokenId>` の合成値で、実在するアドレスではない。
+ * 既存の呼び出しが使う `ok` / `email` / `reason` は変えず、`kind` などを追加しただけ。
+ */
+export type AccessJwtResult =
+  | { ok: true; kind: 'user'; email: string }
+  | { ok: true; kind: 'service'; serviceTokenId: string; email: string }
+  | { ok: false; reason: string };
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** サービストークンのセッション識別子。app_users のメールと衝突しない名前空間にする。 */
+export function serviceTokenIdentity(serviceTokenId: string): string {
+  return `service-token:${serviceTokenId}`;
+}
 
 /** JWT を検証する。失敗理由は内部ログ用で、利用者向けの応答には詳細を出さない。 */
 export async function verifyAccessJwt(
@@ -113,11 +130,26 @@ export async function verifyAccessJwt(
   if (typeof payload.nbf === 'number' && payload.nbf - CLOCK_SKEW_SECONDS > nowSeconds) {
     return { ok: false, reason: 'not_yet_valid' };
   }
+  // 人間は email、Cloudflare Access のサービストークンは email を持たず common_name
+  // （Service Token の Client ID）を持つ。どちらも上記の署名・iss・aud・exp・nbf を
+  // 通過した後にだけ読む。両方ある場合は従来どおり人間として扱う。
   const email = payload.email;
-  if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return { ok: false, reason: 'email' };
+  if (typeof email === 'string' && email.trim().length > 0) {
+    if (!EMAIL_PATTERN.test(email)) return { ok: false, reason: 'email' };
+    return { ok: true, kind: 'user', email: email.trim().toLowerCase() };
   }
-  return { ok: true, email: email.trim().toLowerCase() };
+  const commonName = payload.common_name;
+  if (typeof commonName === 'string' && commonName.trim().length > 0) {
+    const serviceTokenId = commonName.trim();
+    return {
+      ok: true,
+      kind: 'service',
+      serviceTokenId,
+      email: serviceTokenIdentity(serviceTokenId),
+    };
+  }
+  // email も common_name も無い（または型が不正な）場合は fail closed。
+  return { ok: false, reason: 'email' };
 }
 
 /** 既定の鍵取得: `https://<team>/cdn-cgi/access/certs` を取得し、メモリにキャッシュする。 */
