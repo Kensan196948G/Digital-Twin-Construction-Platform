@@ -300,24 +300,44 @@ export function createD25Routes(
     const createdAt = nowIso(clock());
     const versionNo = current ? current.version_no + 1 : 1;
     const versionId = newId('ver');
-    await appendVersion(
-      db,
-      {
-        id: versionId,
-        siteId: site.id,
-        versionNo,
-        payload: JSON.stringify(checked.site),
-        checksum: checked.checksum,
-        schemaVersion: checked.site.schema,
-        auditHead: checked.auditHead,
-        auditCount: checked.auditCount,
-        createdBy: user.email,
+    try {
+      await appendVersion(
+        db,
+        {
+          id: versionId,
+          siteId: site.id,
+          versionNo,
+          payload: JSON.stringify(checked.site),
+          checksum: checked.checksum,
+          schemaVersion: checked.site.schema,
+          auditHead: checked.auditHead,
+          auditCount: checked.auditCount,
+          createdBy: user.email,
+          createdAt,
+          note: parsed.data.note,
+        },
+        site.id,
         createdAt,
-        note: parsed.data.note,
-      },
-      site.id,
-      createdAt,
-    );
+      );
+    } catch {
+      // 同時保存で版番号が衝突した場合（UNIQUE(site_id, version_no)）は 409 に変換する。
+      // 版が進んでいなければ、DB障害として 500 を返す。
+      const latest = await getCurrentVersion(db, site);
+      if (!current || (latest && latest.version_no !== current.version_no)) {
+        const currentVersionNo = latest ? latest.version_no : 0;
+        return Response.json(
+          {
+            error: {
+              code: 'version_conflict',
+              message: '他の利用者が先に保存しました。最新の版を読み込んでから保存してください',
+              details: { currentVersionNo },
+            },
+          },
+          { status: 409 },
+        );
+      }
+      return fail('internal_error', '版の保存に失敗しました', 500);
+    }
     await insertAudit(db, {
       projectId: site.id,
       entity: 'd25_site',
@@ -343,7 +363,12 @@ export function createD25Routes(
     if (resolved instanceof Response) return resolved;
     const version = await getCurrentVersion(db, resolved.site);
     if (!version) return fail('not_found', '版がありません', 404);
-    const site = JSON.parse(version.payload) as Site;
+    let site: Site;
+    try {
+      site = JSON.parse(version.payload) as Site;
+    } catch {
+      return fail('integrity_error', '保存された監査ログを読み込めません', 500);
+    }
     return c.json({
       versionNo: version.version_no,
       head: version.audit_head,
