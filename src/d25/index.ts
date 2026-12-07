@@ -11,4 +11,5 @@ export * from './geometry';
 export * from './rebaseline';
 export * from './metrics';
 export * from './fourd';
+export * from './linkest';
 export * from './elevation';

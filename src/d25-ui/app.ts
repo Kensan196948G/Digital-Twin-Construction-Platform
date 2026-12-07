@@ -26,7 +26,7 @@ import {
 } from '../d25';
 import { applyRates } from './alloc';
 import { demoSite } from './demo';
-import { BY_JA, scheduleView, type ScheduleView } from './schedule';
+import { linkLabel, scheduleView, type ScheduleView } from './schedule';
 import { BAND_JA, finalAssignment, layerRows, unresolved } from './layers';
 import { restoreFailed, restoreLocal, saveLocal } from './store';
 import {
@@ -395,7 +395,7 @@ function scheduleCard(): HTMLElement {
           r.id,
           r.name,
           `${r.start}〜${r.end}`,
-          ls.length ? ls.map((l) => `${l.sectionId}（${BY_JA[l.by]}）`).join('、') : '結べません',
+          ls.length ? ls.map(linkLabel).join('、') : '結べません',
         ];
       })
     : [];
@@ -404,7 +404,7 @@ function scheduleCard(): HTMLElement {
     { class: 'card' },
     h('h3', {}, '工程表の取り込みと施工区分への結合'),
     h('div', { class: 'form' }, input),
-    v ? table(['行', '名称', '期間', '結合先（根拠）'], rows) : '',
+    v ? table(['行', '名称', '期間', '結合先（根拠・確信度・帯）'], rows) : '',
     v && v.unlinkedRows.length
       ? h(
           'div',

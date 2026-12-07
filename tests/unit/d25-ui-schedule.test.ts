@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { scheduleView } from '../../src/d25-ui/schedule';
+import { linkLabel, scheduleView } from '../../src/d25-ui/schedule';
 import { makeSite } from './d25-fixture';
 
 const csv = [
@@ -25,5 +25,13 @@ describe('d25-ui schedule（工程表と施工区分の結合）', () => {
   it('読めない行は skipped に残る', () => {
     const v = scheduleView(makeSite(), `${csv}\nS3,RVT,不正日付,xxxx,yyyy`);
     expect(v.skipped.length).toBe(1);
+  });
+});
+
+describe('d25-ui schedule（結合の確信度表示）', () => {
+  it('結合先の表示に根拠・確信度・帯が付く', () => {
+    const v = scheduleView(makeSite(), csv);
+    const l = v.links.find((x) => x.rowId === 'S1') as NonNullable<(typeof v.links)[number]>;
+    expect(linkLabel(l)).toBe(`${l.sectionId}（工種コード・0.25・理由を入力）`);
   });
 });
