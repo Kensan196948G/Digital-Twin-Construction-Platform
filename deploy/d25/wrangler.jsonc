@@ -1,0 +1,10 @@
+// Drawing-to-5D（D25）第1段階 本番用 Worker（静的アセットのみ）。
+// ビルド: pnpm build:d25 → dist/d25（index.html / _headers / version.json）
+// 配備は Approval PR のY承認後、マージ済みcommitのビルド成果物から wrangler で行う。
+{
+  "name": "dtcp-d25",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "../../dist/d25" },
+  "routes": [{ "pattern": "evm.mirai-dx-platform.com", "custom_domain": true }],
+  "workers_dev": true,
+}
