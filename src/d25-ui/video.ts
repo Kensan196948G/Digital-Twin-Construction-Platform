@@ -1,5 +1,5 @@
 import type { Site } from '../d25';
-import { buildScene, drawScene } from './scene3d';
+import { buildScene, drawScene, type SectionOutline } from './scene3d';
 import { totalMonths } from './twin';
 
 export const VIDEO_SIZE = { w: 800, h: 450 } as const;
@@ -17,7 +17,12 @@ export function pickMime(): string | null {
  * 1か月目から最終月までの3Dをcanvasに描きながら録画し、WebMのBlobを返す（通信なし）。
  * 録画できない環境では null。
  */
-export async function recordVideo(site: Site, yaw: number, msPerMonth = 400): Promise<Blob | null> {
+export async function recordVideo(
+  site: Site,
+  yaw: number,
+  outlines: ReadonlyMap<string, SectionOutline> = new Map(),
+  msPerMonth = 400,
+): Promise<Blob | null> {
   const mime = pickMime();
   if (!mime) return null;
   const canvas = document.createElement('canvas');
@@ -36,7 +41,7 @@ export async function recordVideo(site: Site, yaw: number, msPerMonth = 400): Pr
   rec.start();
   const total = totalMonths(site);
   for (let m = 1; m <= total; m++) {
-    drawScene(ctx, VIDEO_SIZE.w, VIDEO_SIZE.h, buildScene(site, m, yaw));
+    drawScene(ctx, VIDEO_SIZE.w, VIDEO_SIZE.h, buildScene(site, m, yaw, 0.5, outlines));
     ctx.fillStyle = '#12304A';
     ctx.font = '20px sans-serif';
     ctx.fillText(`${site.site.name}  ${m}/${total}か月目`, 16, 28);
