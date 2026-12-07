@@ -81,7 +81,7 @@ export interface Link {
   by: 'code' | 'zone' | 'sta';
 }
 
-const staNumber = (raw: string | undefined): number | null => {
+export const staNumber = (raw: string | undefined): number | null => {
   if (!raw) return null;
   const m = /^(?:No\.?\s*)?(\d+(?:\.\d+)?)(?:\+(\d+(?:\.\d+)?))?$/i.exec(
     raw.normalize('NFKC').trim(),
