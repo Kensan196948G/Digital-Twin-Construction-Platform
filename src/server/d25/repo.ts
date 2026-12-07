@@ -36,24 +36,51 @@ export interface D25MemberRow {
   created_at: string;
 }
 
-/** 利用者が閲覧できる現場の一覧（メンバーシップ結合）。 */
+/** 一覧は現在版番号も同時に返す（現場ごとの追加クエリ＝N+1 を避ける）。 */
+export interface D25SiteListRow extends D25SiteRow {
+  role: SiteRole;
+  current_version_no: number | null;
+}
+
+/**
+ * 利用者が閲覧できる現場の一覧（メンバーシップ結合）。
+ * - アプリ管理者（人間）は全現場を dx として返す
+ * - サービストークンは全現場を viewer として返す（読み取り専用。書込みはルート側で 403）
+ * - それ以外はメンバーになっている現場だけを返す
+ * current_version_no は d25_site_versions を LEFT JOIN して 1 クエリで取る。
+ */
 export async function listSitesForUser(
   db: Db,
   email: string,
   isAdmin: boolean,
-): Promise<Array<D25SiteRow & { role: SiteRole }>> {
-  if (isAdmin) {
-    const rows = await db.all<D25SiteRow>(
-      'SELECT * FROM d25_sites ORDER BY updated_at DESC, code ASC',
-    );
-    return rows.map((row) => ({ ...row, role: 'dx' as SiteRole }));
-  }
-  return db.all<D25SiteRow & { role: SiteRole }>(
-    `SELECT s.*, m.role AS role FROM d25_sites s
+  isServiceToken = false,
+): Promise<D25SiteListRow[]> {
+  // role は呼び出し側が決めた固定値（'dx' / 'viewer'）だけを埋め込む。
+  const allSites = (
+    role: 'dx' | 'viewer',
+  ): string => `SELECT s.*, '${role}' AS role, v.version_no AS current_version_no
+       FROM d25_sites s
+       LEFT JOIN d25_site_versions v ON v.id = s.current_version_id
+       ORDER BY s.updated_at DESC, s.code ASC`;
+  if (isServiceToken) return db.all<D25SiteListRow>(allSites('viewer'));
+  if (isAdmin) return db.all<D25SiteListRow>(allSites('dx'));
+  return db.all<D25SiteListRow>(
+    `SELECT s.*, m.role AS role, v.version_no AS current_version_no
+     FROM d25_sites s
      JOIN d25_site_members m ON m.site_id = s.id
+     LEFT JOIN d25_site_versions v ON v.id = s.current_version_id
      WHERE m.email = ? ORDER BY s.updated_at DESC, s.code ASC`,
     [email],
   );
+}
+
+/** アプリに登録され、有効な利用者か（ゴースト owner を防ぐ）。 */
+export async function isActiveAppUser(db: Db, email: string): Promise<boolean> {
+  const rows = await db.all<{ email: string }>(
+    'SELECT email FROM app_users WHERE email = ? AND is_active = 1 LIMIT 1',
+    [email],
+  );
+  return rows.length > 0;
 }
 
 export async function getSite(db: Db, id: string): Promise<D25SiteRow | null> {
@@ -124,6 +151,10 @@ export async function getCurrentVersion(db: Db, site: D25SiteRow): Promise<D25Ve
   return rows[0] ?? null;
 }
 
+/**
+ * 版一覧は新しい順に最大 50 件（監査画面の履歴表示用の上限。全件は返さない）。
+ * それより古い版が必要になった場合はページングを追加する。
+ */
 export async function listVersions(db: Db, siteId: string, limit = 50): Promise<D25VersionRow[]> {
   return db.all<D25VersionRow>(
     'SELECT * FROM d25_site_versions WHERE site_id = ? ORDER BY version_no DESC LIMIT ?',
@@ -202,11 +233,14 @@ export async function insertSiteWithVersion(
   ]);
 }
 
-/** 新しい版を追加し、現場の current_version を更新する（1トランザクション）。 */
+/**
+ * 新しい版を追加し、現場の current_version と識別情報（name / site_type）を更新する（1トランザクション）。
+ * 版保存時に現場JSONの name / type が変わっていれば d25_sites にも反映し、一覧と詳細の齟齬を防ぐ。
+ */
 export async function appendVersion(
   db: Db,
   version: NewVersionInput,
-  siteId: string,
+  site: { id: string; name: string; siteType: string },
   updatedAt: string,
 ): Promise<void> {
   await db.batch([
@@ -230,8 +264,10 @@ export async function appendVersion(
       ],
     },
     {
-      sql: 'UPDATE d25_sites SET current_version_id = ?, updated_at = ? WHERE id = ?',
-      params: [version.id, updatedAt, siteId],
+      sql: `UPDATE d25_sites
+              SET current_version_id = ?, updated_at = ?, name = ?, site_type = ?
+            WHERE id = ?`,
+      params: [version.id, updatedAt, site.name, site.siteType, site.id],
     },
   ]);
 }

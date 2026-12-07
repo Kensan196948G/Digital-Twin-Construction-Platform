@@ -3,6 +3,7 @@
 // 認証は既存の /api/* ミドルウェア（Cloudflare Access JWT またはパスワード）を継承する。
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { GENESIS, canon, sha256 } from '../../d25/audit';
 import { D25Error } from '../../d25/errors';
 import type { Site } from '../../d25/types';
 import type {
@@ -10,6 +11,7 @@ import type {
   D25Member,
   D25PushVersionResponse,
   D25SiteDetail,
+  D25SiteIntegrity,
   D25SiteSummary,
   D25SiteVersionInfo,
   SiteRole,
@@ -21,8 +23,10 @@ import type { Db } from '../store/types';
 import {
   canManageMembers,
   canSaveSite,
+  canSeeCost,
   checkSite,
   effectiveRole,
+  isServiceTokenUser,
   isSiteRole,
   siteForRole,
 } from './domain';
@@ -36,6 +40,7 @@ import {
   getSiteByCode,
   getVersionByNo,
   insertSiteWithVersion,
+  isActiveAppUser,
   listMembers,
   listSitesForUser,
   listVersions,
@@ -53,7 +58,8 @@ const createSchema = z.object({
 const pushSchema = z.object({
   site: z.unknown(),
   note: z.string().max(500).optional().default(''),
-  baseVersion: z.number().int().min(1).optional(),
+  // 競合検出に必須（未指定は 400 base_version_required にする）。
+  baseVersion: z.number().int().min(1),
 });
 
 const memberSchema = z.object({
@@ -86,11 +92,48 @@ function newId(prefix: string): string {
   return `${prefix}_${crypto.randomUUID()}`;
 }
 
-async function summaryOf(
-  db: Db,
+// D1 の 1行 2MB 上限に対する安全余裕。payload は UTF-8 の JSON 文字列で数える。
+const MAX_PAYLOAD_BYTES = Math.floor(1.8 * 1024 * 1024);
+
+function payloadBytes(payload: string): number {
+  return new TextEncoder().encode(payload).byteLength;
+}
+
+/** payload から監査ログの末尾ハッシュと件数だけを取り出す（ハッシュ連鎖の検証はしない）。 */
+function auditMetaOf(raw: unknown): { head: string; count: number } {
+  const audit = (raw as { audit?: unknown } | null | undefined)?.audit;
+  if (!Array.isArray(audit)) return { head: GENESIS, count: 0 };
+  const last = audit[audit.length - 1] as { hash?: unknown } | undefined;
+  return {
+    head: last && typeof last.hash === 'string' ? last.hash : GENESIS,
+    count: audit.length,
+  };
+}
+
+/**
+ * 保存済みメタデータ（checksum / audit_head / audit_count）と payload の再計算値を比較する。
+ * verify の監査連鎖検証とは別で、壊れた payload でも例外にせずフラグとして返す。
+ */
+async function integrityOf(payload: unknown, version: D25VersionRow): Promise<D25SiteIntegrity> {
+  const meta = auditMetaOf(payload);
+  let checksum: string | null;
+  try {
+    checksum = await sha256(canon(payload));
+  } catch {
+    // 深すぎるネスト等で正規化できない場合も 500 にせず、不一致として返す。
+    checksum = null;
+  }
+  return {
+    checksumOk: checksum !== null && checksum === version.checksum,
+    auditHeadOk: meta.head === version.audit_head,
+    auditCountOk: meta.count === Number(version.audit_count),
+  };
+}
+
+function summaryOf(
   row: D25SiteRow & { role: SiteRole | null },
-): Promise<D25SiteSummary> {
-  const current = await getCurrentVersion(db, row as D25SiteRow);
+  currentVersionNo: number | null,
+): D25SiteSummary {
   return {
     id: row.id,
     code: row.code,
@@ -98,7 +141,7 @@ async function summaryOf(
     siteType: row.site_type,
     status: row.status,
     role: (row.role ?? 'viewer') as SiteRole,
-    currentVersionNo: current ? current.version_no : null,
+    currentVersionNo,
     updatedAt: row.updated_at,
   };
 }
@@ -126,6 +169,9 @@ export function createD25Routes(
   ): Promise<{ site: D25SiteRow; role: SiteRole } | Response> {
     const site = await getSite(db, siteId);
     if (!site) return fail('not_found', '現場が見つかりません', 404);
+    // サービストークンはメンバーシップを持たない非人間ID。全現場を viewer として読める。
+    // 書込み系は各ルートの権限判定で 403 になる。
+    if (isServiceTokenUser(user)) return { site, role: 'viewer' };
     const member = await getMember(db, site.id, user.email);
     const role = effectiveRole(user.role, member ? member.role : null);
     if (!role) return fail('not_found', '現場が見つかりません', 404);
@@ -134,14 +180,21 @@ export function createD25Routes(
 
   app.get('/sites', async (c) => {
     const user = c.get('user');
-    const rows = await listSitesForUser(db, user.email, user.role === 'admin');
-    const sites: D25SiteSummary[] = [];
-    for (const row of rows) sites.push(await summaryOf(db, row));
+    const rows = await listSitesForUser(
+      db,
+      user.email,
+      user.role === 'admin',
+      isServiceTokenUser(user),
+    );
+    const sites = rows.map((row) => summaryOf(row, row.current_version_no));
     return c.json({ sites });
   });
 
   app.post('/sites', async (c) => {
     const user = c.get('user');
+    if (isServiceTokenUser(user)) {
+      return fail('forbidden', 'サービストークンは閲覧のみです', 403);
+    }
     let body: unknown;
     try {
       body = await c.req.json();
@@ -157,6 +210,10 @@ export function createD25Routes(
     } catch (error) {
       return mapDomainError(error);
     }
+    const payload = JSON.stringify(checked.site);
+    if (payloadBytes(payload) > MAX_PAYLOAD_BYTES) {
+      return fail('payload_too_large', '現場JSONが大きすぎます。1.8MB以下にしてください', 422);
+    }
     if (await getSiteByCode(db, checked.site.site.code)) {
       return fail('code_conflict', '同じ現場コードが既に登録されています', 409);
     }
@@ -164,32 +221,44 @@ export function createD25Routes(
     const createdAt = nowIso(clock());
     const siteId = newId('site');
     const versionId = newId('ver');
-    const payload = JSON.stringify(checked.site);
-    await insertSiteWithVersion(
-      db,
-      {
-        id: siteId,
-        code: checked.site.site.code,
-        name: checked.site.site.name,
-        siteType: checked.site.site.type,
-        createdBy: user.email,
-        createdAt,
-      },
-      {
-        id: versionId,
-        siteId,
-        versionNo: 1,
-        payload,
-        checksum: checked.checksum,
-        schemaVersion: checked.site.schema,
-        auditHead: checked.auditHead,
-        auditCount: checked.auditCount,
-        createdBy: user.email,
-        createdAt,
-        note: parsed.data.note,
-      },
-      user.email,
-    );
+    try {
+      await insertSiteWithVersion(
+        db,
+        {
+          id: siteId,
+          code: checked.site.site.code,
+          name: checked.site.site.name,
+          siteType: checked.site.site.type,
+          createdBy: user.email,
+          createdAt,
+        },
+        {
+          id: versionId,
+          siteId,
+          versionNo: 1,
+          payload,
+          checksum: checked.checksum,
+          schemaVersion: checked.site.schema,
+          auditHead: checked.auditHead,
+          auditCount: checked.auditCount,
+          createdBy: user.email,
+          createdAt,
+          note: parsed.data.note,
+        },
+        user.email,
+      );
+    } catch (error) {
+      // 事前チェックの後に別のリクエストが同じ code を登録した場合、UNIQUE(code) 違反になる。
+      // 競合先が存在すれば 409 に変換し、それ以外は 500 にする。
+      if (await getSiteByCode(db, checked.site.site.code)) {
+        return fail('code_conflict', '同じ現場コードが既に登録されています', 409);
+      }
+      console.error(
+        '[d25] insertSiteWithVersion failed:',
+        error instanceof Error ? error.message : 'unknown',
+      );
+      return fail('internal_error', '現場の作成に失敗しました', 500);
+    }
     await insertAudit(db, {
       projectId: siteId,
       entity: 'd25_site',
@@ -203,7 +272,10 @@ export function createD25Routes(
     const version = site ? await getCurrentVersion(db, site) : null;
     if (!site || !version) return fail('internal_error', '現場の作成に失敗しました', 500);
     return c.json<D25CreateSiteResponse>(
-      { site: await summaryOf(db, { ...site, role: 'owner' }), version: versionInfo(version) },
+      {
+        site: summaryOf({ ...site, role: 'owner' }, version.version_no),
+        version: versionInfo(version),
+      },
       201,
     );
   });
@@ -227,21 +299,37 @@ export function createD25Routes(
     }
     if (!version) return fail('not_found', '指定した版が見つかりません', 404);
 
-    let parsedSite: Site;
+    let parsedSite: unknown;
     try {
-      parsedSite = JSON.parse(version.payload) as Site;
+      parsedSite = JSON.parse(version.payload);
     } catch {
       return fail('integrity_error', '保存された現場JSONを読み込めません', 500);
     }
-    const shaped = siteForRole(parsedSite, role);
-    const body: D25SiteDetail = {
-      site: shaped.site,
+    // 保存済みメタデータと payload の再計算値を比較する。監査連鎖の検証は verify で行う。
+    const base = {
       version: versionInfo(version),
       role,
-      costVisibility: shaped.costVisibility,
-      costSummary: shaped.costSummary,
+      integrity: await integrityOf(parsedSite, version),
     };
-    return c.json(body);
+    try {
+      const shaped = siteForRole(parsedSite as Site, role);
+      const body: D25SiteDetail = {
+        site: shaped.site,
+        ...base,
+        costVisibility: shaped.costVisibility,
+        costSummary: shaped.costSummary,
+      };
+      return c.json(body);
+    } catch {
+      // payload の構造が壊れていても 500 にしない。原価を漏らさないため site は null を返す。
+      const body: D25SiteDetail = {
+        site: null,
+        ...base,
+        costVisibility: canSeeCost(role) ? 'full' : 'aggregate',
+        costSummary: [],
+      };
+      return c.json(body);
+    }
   });
 
   app.get('/sites/:id/versions', async (c) => {
@@ -268,7 +356,17 @@ export function createD25Routes(
       return fail('invalid_json', 'リクエストの形式が正しくありません', 400);
     }
     const parsed = pushSchema.safeParse(body);
-    if (!parsed.success) return fail('validation_error', '現場JSONを指定してください', 400);
+    if (!parsed.success) {
+      // 競合検出のため baseVersion は必須（旧クライアントが未送信の場合は明示的に案内する）。
+      if (parsed.error.issues.some((issue) => issue.path[0] === 'baseVersion')) {
+        return fail(
+          'base_version_required',
+          'baseVersion を指定してください（競合検出に必要です）',
+          400,
+        );
+      }
+      return fail('validation_error', '現場JSONを指定してください', 400);
+    }
 
     let checked;
     try {
@@ -276,22 +374,33 @@ export function createD25Routes(
     } catch (error) {
       return mapDomainError(error);
     }
+    // 保存中の現場JSONの site.code が d25_sites.code から変わっていたら受け付けない
+    // （版と現場メタデータの識別情報ドリフトを防ぐ）。
+    if (checked.site.site.code !== site.code) {
+      return fail(
+        'code_mismatch',
+        '現場コードは変更できません。別の現場として作成してください',
+        422,
+      );
+    }
+    const payload = JSON.stringify(checked.site);
+    if (payloadBytes(payload) > MAX_PAYLOAD_BYTES) {
+      return fail('payload_too_large', '現場JSONが大きすぎます。1.8MB以下にしてください', 422);
+    }
 
     const current = await getCurrentVersion(db, site);
-    if (parsed.data.baseVersion !== undefined) {
-      const currentNo = current ? current.version_no : 0;
-      if (parsed.data.baseVersion !== currentNo) {
-        return Response.json(
-          {
-            error: {
-              code: 'version_conflict',
-              message: '他の利用者が先に保存しました。最新の版を読み込んでから保存してください',
-              details: { currentVersionNo: currentNo },
-            },
+    const currentNo = current ? current.version_no : 0;
+    if (parsed.data.baseVersion !== currentNo) {
+      return Response.json(
+        {
+          error: {
+            code: 'version_conflict',
+            message: '他の利用者が先に保存しました。最新の版を読み込んでから保存してください',
+            details: { currentVersionNo: currentNo },
           },
-          { status: 409 },
-        );
-      }
+        },
+        { status: 409 },
+      );
     }
     if (current && current.checksum === checked.checksum) {
       return fail('no_change', '前回の版から変更がありません', 409);
@@ -307,7 +416,7 @@ export function createD25Routes(
           id: versionId,
           siteId: site.id,
           versionNo,
-          payload: JSON.stringify(checked.site),
+          payload,
           checksum: checked.checksum,
           schemaVersion: checked.site.schema,
           auditHead: checked.auditHead,
@@ -316,21 +425,24 @@ export function createD25Routes(
           createdAt,
           note: parsed.data.note,
         },
-        site.id,
+        // name / site_type も同時に反映し、一覧の表示が版とずれないようにする。
+        { id: site.id, name: checked.site.site.name, siteType: checked.site.site.type },
         createdAt,
       );
     } catch {
       // 同時保存で版番号が衝突した場合（UNIQUE(site_id, version_no)）は 409 に変換する。
       // 版が進んでいなければ、DB障害として 500 を返す。
-      const latest = await getCurrentVersion(db, site);
+      // 注意: 直前の site 行は current_version_id が古いため、必ず再取得してから判定する。
+      const fresh = await getSite(db, site.id);
+      const latest = fresh ? await getCurrentVersion(db, fresh) : null;
       if (!current || (latest && latest.version_no !== current.version_no)) {
-        const currentVersionNo = latest ? latest.version_no : 0;
+        const latestNo = latest ? latest.version_no : 0;
         return Response.json(
           {
             error: {
               code: 'version_conflict',
               message: '他の利用者が先に保存しました。最新の版を読み込んでから保存してください',
-              details: { currentVersionNo },
+              details: { currentVersionNo: latestNo },
             },
           },
           { status: 409 },
@@ -352,7 +464,7 @@ export function createD25Routes(
     const version = await getCurrentVersion(db, updated);
     if (!version) return fail('internal_error', '版の保存に失敗しました', 500);
     return c.json<D25PushVersionResponse>(
-      { version: versionInfo(version), site: await summaryOf(db, { ...updated, role }) },
+      { version: versionInfo(version), site: summaryOf({ ...updated, role }, version.version_no) },
       201,
     );
   });
@@ -384,9 +496,21 @@ export function createD25Routes(
     const version = await getCurrentVersion(db, resolved.site);
     if (!version) return fail('not_found', '版がありません', 404);
 
+    let raw: unknown;
+    try {
+      raw = JSON.parse(version.payload);
+    } catch {
+      return fail('integrity_error', '保存された現場JSONを検証できません', 500);
+    }
+    // 保存済みメタデータと payload の再計算値（末尾ハッシュ・件数）の比較。
+    // 監査連鎖が切れていても、ここはメタデータだけで判定して返す。
+    const meta = auditMetaOf(raw);
+    const metadataOk =
+      meta.head === version.audit_head && meta.count === Number(version.audit_count);
+
     let checked;
     try {
-      checked = await checkSite(JSON.parse(version.payload));
+      checked = await checkSite(raw);
     } catch (error) {
       if (error instanceof D25Error && error.code === 'E-AUD-001') {
         const seq = (error.detail as { seq?: number } | undefined)?.seq ?? null;
@@ -397,6 +521,7 @@ export function createD25Routes(
           head: version.audit_head,
           count: version.audit_count,
           versionNo: version.version_no,
+          metadataOk,
         });
       }
       return fail('integrity_error', '保存された現場JSONを検証できません', 500);
@@ -408,6 +533,10 @@ export function createD25Routes(
       head: checked.auditHead,
       count: checked.auditCount,
       versionNo: version.version_no,
+      metadataOk:
+        metadataOk &&
+        checked.auditHead === version.audit_head &&
+        checked.auditCount === Number(version.audit_count),
     });
   });
 
@@ -430,9 +559,9 @@ export function createD25Routes(
       return fail('forbidden', 'メンバーを管理できるのは承認者（owner）またはDX推進です', 403);
     }
 
-    const email = decodeURIComponent(c.req.param('email') ?? '')
-      .trim()
-      .toLowerCase();
+    // Hono は URL デコード済みの param を返す。decodeURIComponent を重ねると '%' を含むメールや
+    // 不正なパーセント表記で 500 になるため、そのまま正規化する。
+    const email = (c.req.param('email') ?? '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return fail('validation_error', 'メールアドレスの形式が正しくありません', 400);
     }
@@ -447,6 +576,15 @@ export function createD25Routes(
     const role = parsed.data.role as SiteRole;
     if (!isSiteRole(role)) return fail('validation_error', '役割が正しくありません', 400);
 
+    // ゴースト owner を防ぐ: 追加・変更の対象は、アプリに登録され有効な利用者であること。
+    if (!(await isActiveAppUser(db, email))) {
+      return fail(
+        'member_not_provisioned',
+        'このメールアドレスはアプリに登録されていないか無効です',
+        400,
+      );
+    }
+
     const existing = await getMember(db, resolved.site.id, email);
     if (existing && existing.role === 'owner' && role !== 'owner') {
       if ((await countOwners(db, resolved.site.id)) <= 1) {
@@ -455,6 +593,12 @@ export function createD25Routes(
     }
     const createdAt = nowIso(clock());
     await upsertMember(db, resolved.site.id, email, role, createdAt);
+    // 事前チェックと更新の間に別の owner が降格すると 0 人になり得る。原子的ではないが、
+    // 0 人化を防ぐ補償として、対象を owner に戻してから 409 を返す。
+    if ((await countOwners(db, resolved.site.id)) === 0) {
+      await upsertMember(db, resolved.site.id, email, 'owner', createdAt);
+      return fail('last_owner', '最後の承認者（owner）は別の役割に変更できません', 409);
+    }
     await insertAudit(db, {
       projectId: resolved.site.id,
       entity: 'd25_site_member',
@@ -473,15 +617,20 @@ export function createD25Routes(
     if (!canManageMembers(resolved.role)) {
       return fail('forbidden', 'メンバーを管理できるのは承認者（owner）またはDX推進です', 403);
     }
-    const email = decodeURIComponent(c.req.param('email') ?? '')
-      .trim()
-      .toLowerCase();
+    // Hono の param はデコード済み。二重デコードしない（不正な '%' で 500 にしない）。
+    const email = (c.req.param('email') ?? '').trim().toLowerCase();
     const existing = await getMember(db, resolved.site.id, email);
     if (!existing) return fail('not_found', 'メンバーが見つかりません', 404);
     if (existing.role === 'owner' && (await countOwners(db, resolved.site.id)) <= 1) {
       return fail('last_owner', '最後の承認者（owner）は削除できません', 409);
     }
     await deleteMember(db, resolved.site.id, email);
+    // 削除直後に再確認する。競合で 0 人になった場合は、原子的ではないが削除した owner を
+    // 戻す補償を行い、0 人化を防ぐ。
+    if ((await countOwners(db, resolved.site.id)) === 0) {
+      await upsertMember(db, resolved.site.id, email, 'owner', existing.created_at);
+      return fail('last_owner', '最後の承認者（owner）は削除できません', 409);
+    }
     await insertAudit(db, {
       projectId: resolved.site.id,
       entity: 'd25_site_member',

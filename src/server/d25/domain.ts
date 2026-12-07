@@ -37,6 +37,16 @@ export function canRead(role: SiteRole | null): boolean {
   return role !== null;
 }
 
+/**
+ * Cloudflare Access のサービス上の非人間IDか。
+ * 既存の requireAuth はサービストークンを `service-token:<Client ID>` の email と admin ロールで通すため、
+ * D25 API ではこの接頭辞を検出して読み取り専用の viewer に制限する（過大権限の防止）。
+ * 人間のメールは `@` を含む必要があるため、この接頭辞と衝突しない。
+ */
+export function isServiceTokenUser(user: { email: string }): boolean {
+  return user.email.startsWith('service-token:');
+}
+
 /** 現場JSON全体（原価・予算を含む）を保存できる。 */
 export function canSaveSite(role: SiteRole | null): boolean {
   return role === 'owner' || role === 'dx';

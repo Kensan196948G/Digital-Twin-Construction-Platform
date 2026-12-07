@@ -1,5 +1,7 @@
 // Drawing-to-5D 第2段階（社内サーバ版）のクライアント同期。
 // - API は同一オリジンの /api/v2。認証は Cloudflare Access の Cookie に任せる（credentials: same-origin）
+// - 同期は配備時に <meta name="d25-api-base"> が入っている画面だけで有効にする（H-5）。
+//   第1段階の単一HTMLは meta が無く CSP も connect-src 'none' のため、fetch を一切起こさない
 // - 競合（409 version_conflict）は自動で上書きせず、呼び出し側に返す（ADR-D25S2-005）
 // - 通信できないときの保存は端末のオフラインキューへ残し、次回の送信で消す
 // - 端末保存は既存の IndexedDB（d25-ui / kv）を再利用し、テストではメモリ実装を注入できる
@@ -7,6 +9,7 @@ import type { Site } from '../d25';
 import type {
   D25ApiError,
   D25AuditVerifyResponse,
+  D25CostSummaryRow,
   D25CreateSiteRequest,
   D25CreateSiteResponse,
   D25PushVersionRequest,
@@ -17,10 +20,24 @@ import type {
   D25SiteVersionInfo,
 } from '../shared/d25-api';
 
-/** 同一オリジンの API の接頭辞。 */
-const BASE = '/api/v2';
+/** サーバ同期を有効にする目印。ビルド時に第2段階（D25_SERVER_MODE=1）だけが埋め込む。 */
+const META_NAME = 'd25-api-base';
 
-/** サーバのエラーを画面で扱うための型。status 0 は通信そのものの失敗を表す。 */
+/**
+ * 配備時に埋め込まれた API の接頭辞。同期が無効な画面では null。
+ * - 第1段階の単一HTML（file://・CSP connect-src 'none'）は meta が無いので null
+ * - サーバ配信の画面だけが <meta name="d25-api-base" content="/api/v2"> を持つ
+ */
+function apiBase(): string | null {
+  if (typeof location === 'undefined') return null;
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') return null;
+  if (typeof document === 'undefined') return null;
+  const meta = document.querySelector<HTMLMetaElement>(`meta[name="${META_NAME}"]`);
+  const content = meta?.getAttribute('content')?.trim() ?? '';
+  return content === '' ? null : content.replace(/\/+$/, '');
+}
+
+/** サーバのエラーを画面で扱うための型。status 0 は通信そのものの失敗、-1 は想定外の例外を表す。 */
 export class SyncError extends Error {
   readonly code: string;
   readonly status: number;
@@ -36,14 +53,11 @@ export class SyncError extends Error {
 }
 
 /**
- * 同一オリジンのサーバへ接続できる画面か。
- * 単一HTML（file://）では同期を無効にする（要件: 第1段階の成果物は通信しない）。
+ * 社内サーバ（同一オリジン）へ接続できる画面か。
+ * http(s) であるだけでは true にしない（第1段階の配信HTMLは CSP で通信を禁止しているため）。
  */
 export function isServerMode(): boolean {
-  return (
-    typeof location !== 'undefined' &&
-    (location.protocol === 'http:' || location.protocol === 'https:')
-  );
+  return apiBase() !== null;
 }
 
 /** HTTP ステータスごとの既定メッセージ（サーバの error.message があればそちらを優先する）。 */
@@ -76,7 +90,9 @@ interface RawResponse {
 
 /** JSON のやり取りを1か所に集める。4xx/5xx は SyncError、通信失敗は code='network' にする。 */
 async function request(method: 'GET' | 'POST', path: string, body?: unknown): Promise<RawResponse> {
-  if (!isServerMode()) {
+  // 同期が無効な画面（第1段階の単一HTML）では fetch を一切起こさない。
+  const base = apiBase();
+  if (base === null) {
     throw new SyncError('offline', 'この画面は単一HTMLのため社内サーバに接続できません。', 0);
   }
   const headers: Record<string, string> = { Accept: 'application/json' };
@@ -88,7 +104,7 @@ async function request(method: 'GET' | 'POST', path: string, body?: unknown): Pr
 
   let response: Response;
   try {
-    response = await fetch(`${BASE}${path}`, init);
+    response = await fetch(`${base}${path}`, init);
   } catch {
     // オフライン・Access のリダイレクト失敗など。キューへ残すかは呼び出し側が決める。
     throw new SyncError(
@@ -108,15 +124,16 @@ async function request(method: 'GET' | 'POST', path: string, body?: unknown): Pr
   return { status: response.status, body: parsed };
 }
 
-function invalidResponse(): SyncError {
-  return new SyncError('invalid_response', '社内サーバの応答を読み取れませんでした。', 0);
+/** 応答の形が契約と違うときのエラー。status は受け取った HTTP ステータス（0 は不明）。 */
+function invalidResponse(status = 0): SyncError {
+  return new SyncError('invalid_response', '社内サーバの応答を読み取れませんでした。', status);
 }
 
 /** 自分がメンバーの現場一覧（アプリ管理者は全件）。 */
 export async function listSites(): Promise<D25SiteSummary[]> {
-  const { body } = await request('GET', '/sites');
+  const { status, body } = await request('GET', '/sites');
   const res = body as D25SiteListResponse | null;
-  if (!res || !Array.isArray(res.sites)) throw invalidResponse();
+  if (!res || !Array.isArray(res.sites)) throw invalidResponse(status);
   return res.sites;
 }
 
@@ -127,21 +144,41 @@ export async function createSite(
 ): Promise<{ site: D25SiteSummary; version: D25SiteVersionInfo }> {
   const payload: D25CreateSiteRequest = { site };
   if (note !== undefined) payload.note = note;
-  const { body } = await request('POST', '/sites', payload);
+  const { status, body } = await request('POST', '/sites', payload);
   const res = body as D25CreateSiteResponse | null;
-  if (!res || !res.site || !res.version) throw invalidResponse();
+  if (!res || !res.site || !res.version) throw invalidResponse(status);
   return { site: res.site, version: res.version };
 }
 
 /** 現場JSONを取得する。version を省くと現在版。 */
 export async function pullSite(siteId: string, version?: number): Promise<D25SiteDetail> {
   const query = version === undefined ? '' : `?version=${encodeURIComponent(String(version))}`;
-  const { body } = await request('GET', `/sites/${encodeURIComponent(siteId)}${query}`);
+  const { status, body } = await request('GET', `/sites/${encodeURIComponent(siteId)}${query}`);
   const res = body as D25SiteDetail | null;
   if (!res || typeof res !== 'object' || res.site === undefined || !res.version) {
-    throw invalidResponse();
+    throw invalidResponse(status);
   }
   return res;
+}
+
+/** 集計のみで返された原価を costs に入れるときの工種ラベル（実在の工種ではない）。 */
+export const AGGREGATE_WORK_TYPE = '（集計）';
+
+/**
+ * 集計ロール（costVisibility='aggregate'）の現場JSONに、月別合計（costSummary）から
+ * KPI計算用の costs を合成する（M-5）。明細そのものはサーバが返さないため、ここで作る値は
+ * 合計だけで、保存には使わない（画面は保存を無効にする）。
+ */
+export function withCostSummary(site: unknown, rows: readonly D25CostSummaryRow[]): unknown {
+  if (!site || typeof site !== 'object' || Array.isArray(site)) return site;
+  const costs = rows.map((row) => ({
+    workType: AGGREGATE_WORK_TYPE,
+    month: row.month,
+    actual: row.actual,
+    commit: row.commit,
+    labor: row.labor,
+  }));
+  return { ...(site as Record<string, unknown>), costs };
 }
 
 /** 保存の結果。競合は自動で上書きせず、呼び出し側が「読み込んでから保存」を促す。 */
@@ -168,13 +205,13 @@ export async function pushSite(
   if (baseVersion !== undefined) payload.baseVersion = baseVersion;
   if (note !== undefined) payload.note = note;
   try {
-    const { body } = await request(
+    const { status, body } = await request(
       'POST',
       `/sites/${encodeURIComponent(siteId)}/versions`,
       payload,
     );
     const res = body as D25PushVersionResponse | null;
-    if (!res || !res.version || !res.site) throw invalidResponse();
+    if (!res || !res.version || !res.site) throw invalidResponse(status);
     return { status: 'ok', version: res.version, site: res.site };
   } catch (error) {
     if (error instanceof SyncError && error.status === 409) {
@@ -189,10 +226,10 @@ export async function pushSite(
 
 /** 現在版の checksum と監査ログのハッシュ連鎖をサーバで照合する。 */
 export async function verifySite(siteId: string): Promise<D25AuditVerifyResponse> {
-  const { body } = await request('POST', `/sites/${encodeURIComponent(siteId)}/verify`);
+  const { status, body } = await request('POST', `/sites/${encodeURIComponent(siteId)}/verify`);
   const res = body as D25AuditVerifyResponse | null;
   if (!res || typeof res !== 'object' || typeof res.checksumOk !== 'boolean') {
-    throw invalidResponse();
+    throw invalidResponse(status);
   }
   return res;
 }
@@ -211,6 +248,10 @@ export interface SyncStorage {
 export const OUTBOX_KEY = 'sync-outbox';
 /** 最後に同期できた版（siteId / siteCode / versionNo）。 */
 export const STATE_KEY = 'sync-state';
+/** 送信できず退避した項目（捨てない。画面の「破棄」で消す）。 */
+export const FAILED_KEY = 'sync-failed';
+/** 未解決の競合（現場ごとに最新1件）。 */
+export const CONFLICTS_KEY = 'sync-conflicts';
 
 const DB = 'd25-ui';
 const STORE = 'kv';
@@ -299,6 +340,25 @@ export interface OutboxEntry {
   queuedAt: string;
 }
 
+/** 送信できずに退避した1件。元の内容を捨てずに残す（画面の「破棄」で消す）。 */
+export interface FailedPush {
+  /** 退避した送信内容（形が壊れている場合は元の値のまま） */
+  entry: unknown;
+  siteId: string;
+  siteCode: string;
+  failedAt: string;
+  status: number;
+  code: string;
+  message: string;
+}
+
+/** 未解決の競合。現場ごとに最新の1件だけを保持する。 */
+export interface SyncConflict {
+  siteId: string;
+  siteCode: string;
+  currentVersionNo: number;
+}
+
 function isSyncState(value: unknown): value is SyncState {
   if (!value || typeof value !== 'object') return false;
   const state = value as Partial<SyncState>;
@@ -325,6 +385,72 @@ function isOutboxEntry(value: unknown): value is OutboxEntry {
   );
 }
 
+function isFailedPush(value: unknown): value is FailedPush {
+  if (!value || typeof value !== 'object') return false;
+  const failed = value as Partial<FailedPush>;
+  return (
+    typeof failed.siteId === 'string' &&
+    typeof failed.siteCode === 'string' &&
+    typeof failed.failedAt === 'string' &&
+    typeof failed.status === 'number' &&
+    typeof failed.code === 'string' &&
+    typeof failed.message === 'string'
+  );
+}
+
+function isConflict(value: unknown): value is SyncConflict {
+  if (!value || typeof value !== 'object') return false;
+  const conflict = value as Partial<SyncConflict>;
+  return (
+    typeof conflict.siteId === 'string' &&
+    conflict.siteId.length > 0 &&
+    typeof conflict.siteCode === 'string' &&
+    typeof conflict.currentVersionNo === 'number' &&
+    Number.isInteger(conflict.currentVersionNo) &&
+    conflict.currentVersionNo >= 0
+  );
+}
+
+/** 現場JSONから現場コードを取り出す（壊れていれば空文字）。 */
+function siteCodeOf(site: unknown): string {
+  if (!site || typeof site !== 'object') return '';
+  const inner = (site as { site?: unknown }).site;
+  if (!inner || typeof inner !== 'object') return '';
+  const code = (inner as { code?: unknown }).code;
+  return typeof code === 'string' ? code : '';
+}
+
+/** 退避レコードを作る。形の壊れた要素でも siteId / siteCode は取れる範囲で埋める。 */
+function failedOf(entry: unknown, code: string, status: number, message: string): FailedPush {
+  const obj =
+    entry && typeof entry === 'object' ? (entry as { siteId?: unknown; site?: unknown }) : null;
+  return {
+    entry,
+    siteId: typeof obj?.siteId === 'string' ? obj.siteId : '',
+    siteCode: siteCodeOf(obj?.site),
+    failedAt: new Date().toISOString(),
+    status,
+    code,
+    message,
+  };
+}
+
+async function readList<T>(
+  store: SyncStorage,
+  key: string,
+  guard: (value: unknown) => value is T,
+): Promise<T[]> {
+  const raw = await store.get(key);
+  if (raw === null) return [];
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (!Array.isArray(value)) return [];
+    return value.filter(guard);
+  } catch {
+    return [];
+  }
+}
+
 /** 端末に保存した同期状態。無い・形が違う場合は未同期として null を返す。 */
 export async function readSyncState(
   store: SyncStorage = defaultSyncStorage(),
@@ -346,7 +472,11 @@ export async function writeSyncState(
   await store.set(STATE_KEY, JSON.stringify(state));
 }
 
-/** 送信待ちを読む。壊れていて読めない場合は、黙って捨てずに SyncError にする。 */
+/**
+ * 送信待ちを読む。
+ * 形の壊れた要素は黙って捨てず、sync-failed へ退避してから有効な要素だけを返す（L-5）。
+ * JSONとして読めない場合だけは、キューを空にせず SyncError を返して画面に通知する。
+ */
 export async function readOutbox(
   store: SyncStorage = defaultSyncStorage(),
 ): Promise<OutboxEntry[]> {
@@ -359,9 +489,67 @@ export async function readOutbox(
     throw new SyncError('storage_broken', '端末に保存した送信待ちを読み出せません。', 0);
   }
   if (!Array.isArray(value)) {
-    throw new SyncError('storage_broken', '端末に保存した送信待ちを読み出せません。', 0);
+    // 配列でない全体は捨てずに1件として退避し、キューは空にして後続処理を止めない。
+    await appendFailed(
+      [failedOf(value, 'invalid_entry', 0, '送信待ちの形式が正しくありません。')],
+      store,
+    );
+    await store.set(OUTBOX_KEY, '[]');
+    return [];
   }
-  return value.filter(isOutboxEntry);
+  const valid: OutboxEntry[] = [];
+  const invalid: unknown[] = [];
+  for (const item of value) {
+    if (isOutboxEntry(item)) valid.push(item);
+    else invalid.push(item);
+  }
+  if (invalid.length > 0) {
+    await appendFailed(
+      invalid.map((item) =>
+        failedOf(item, 'invalid_entry', 0, '送信待ちの形式が正しくありません。'),
+      ),
+      store,
+    );
+    await store.set(OUTBOX_KEY, JSON.stringify(valid));
+  }
+  return valid;
+}
+
+/** 送信できず退避した項目（画面の件数表示・破棄に使う）。 */
+export async function readFailed(store: SyncStorage = defaultSyncStorage()): Promise<FailedPush[]> {
+  return readList(store, FAILED_KEY, isFailedPush);
+}
+
+async function appendFailed(items: FailedPush[], store: SyncStorage): Promise<void> {
+  if (items.length === 0) return;
+  const current = await readFailed(store);
+  await store.set(FAILED_KEY, JSON.stringify([...current, ...items]));
+}
+
+/** 退避した項目を破棄する（画面の「失敗した送信を破棄」）。 */
+export async function clearFailed(store: SyncStorage = defaultSyncStorage()): Promise<void> {
+  await store.set(FAILED_KEY, '[]');
+}
+
+/** 未解決の競合（現場ごとに最新1件）。 */
+export async function readConflicts(
+  store: SyncStorage = defaultSyncStorage(),
+): Promise<SyncConflict[]> {
+  return readList(store, CONFLICTS_KEY, isConflict);
+}
+
+async function rememberConflict(conflict: SyncConflict, store: SyncStorage): Promise<void> {
+  const current = (await readConflicts(store)).filter((c) => c.siteId !== conflict.siteId);
+  await store.set(CONFLICTS_KEY, JSON.stringify([...current, conflict]));
+}
+
+/** 競合が解消した現場（読み込み・保存に成功した）の記録を消す。 */
+export async function clearConflict(
+  siteId: string,
+  store: SyncStorage = defaultSyncStorage(),
+): Promise<void> {
+  const current = (await readConflicts(store)).filter((c) => c.siteId !== siteId);
+  await store.set(CONFLICTS_KEY, JSON.stringify(current));
 }
 
 /**
@@ -378,14 +566,37 @@ export async function enqueuePush(
   return outbox;
 }
 
+/** 指定した現場の送信待ちを取り除く（保存・読み込みが成功して不要になったとき）。 */
+export async function dropOutbox(
+  siteId: string,
+  store: SyncStorage = defaultSyncStorage(),
+): Promise<OutboxEntry[]> {
+  const outbox = (await readOutbox(store)).filter((e) => e.siteId !== siteId);
+  await store.set(OUTBOX_KEY, JSON.stringify(outbox));
+  return outbox;
+}
+
 export interface FlushItem {
   entry: OutboxEntry;
   outcome: PushOutcome;
 }
 
+/** 送信できなかった項目（4xx/5xx など）。キューからは外し sync-failed に退避した。 */
+export interface FlushFailure {
+  siteId: string;
+  siteCode: string;
+  code: string;
+  status: number;
+  message: string;
+}
+
 export interface FlushResult {
-  /** キューから外した項目（成功・競合・変更なし）。競合は自動で上書きしない。 */
+  /** 成功・競合・変更なしでキューから外した項目。 */
   completed: FlushItem[];
+  /** 送信できなかった項目（退避済み。後続の処理は止めない）。 */
+  failures: FlushFailure[];
+  /** 409 version_conflict。sync-conflicts に保持し、自動では上書きしない。 */
+  conflicts: SyncConflict[];
   /** 通信できず残った項目（順序を保つ）。 */
   pending: OutboxEntry[];
 }
@@ -393,13 +604,18 @@ export interface FlushResult {
 /**
  * 送信待ちを古い順に送る。キューだけを扱い、同期済みの版（sync-state）は更新しない
  * （単一の同期状態を、いま画面で開いていない現場の送信で書き換えないため。更新は呼び出し側）。
- * - 成功・競合・変更なし: キューから外して completed で返す（競合は自動で上書きしない）
- * - 通信失敗: その項目から後ろを pending に残す
- * - 権限・検証エラー: 処理済みだけ書き戻したうえで呼び出し側へ投げる
+ * - 成功・変更なし: キューから外して completed で返す
+ * - 409 競合: キューから外し sync-conflicts に保持して conflicts で返す（自動で上書きしない）
+ * - その他の 4xx/5xx・応答の形が違う: キューから外し sync-failed へ退避して failures で返す
+ *   （後続の項目と現在の現場の保存を止めない）
+ * - 通信失敗（status 0）: その項目から後ろを pending に残す
  */
 export async function flushOutbox(store: SyncStorage = defaultSyncStorage()): Promise<FlushResult> {
   const outbox = await readOutbox(store);
   const completed: FlushItem[] = [];
+  const failures: FlushFailure[] = [];
+  const conflicts: SyncConflict[] = [];
+  const failedItems: FailedPush[] = [];
   const remaining = [...outbox];
   try {
     while (remaining.length > 0) {
@@ -412,15 +628,41 @@ export async function flushOutbox(store: SyncStorage = defaultSyncStorage()): Pr
       try {
         outcome = await pushSite(entry.siteId, entry.site, entry.baseVersion, entry.note);
       } catch (error) {
-        if (error instanceof SyncError && error.code === 'network') break;
-        throw error;
+        // 通信できない間（status 0）だけはキューに残す（次の保存で再送する）。
+        if (error instanceof SyncError && error.status === 0) break;
+        // 権限・検証・サーバ異常は退避して、後続の項目と現在の現場の保存を止めない（H-4）。
+        remaining.shift();
+        const syncError =
+          error instanceof SyncError
+            ? error
+            : new SyncError('unknown', '送信待ちを処理できませんでした。', -1);
+        const failed = failedOf(entry, syncError.code, syncError.status, syncError.message);
+        failedItems.push(failed);
+        failures.push({
+          siteId: failed.siteId,
+          siteCode: failed.siteCode,
+          code: failed.code,
+          status: failed.status,
+          message: failed.message,
+        });
+        continue;
       }
       // 送信できた項目は、後段が失敗しても再送（版の重複）しないよう、まずキューから外す。
       remaining.shift();
       completed.push({ entry, outcome });
+      if (outcome.status === 'conflict') {
+        const conflict: SyncConflict = {
+          siteId: entry.siteId,
+          siteCode: siteCodeOf(entry.site),
+          currentVersionNo: outcome.currentVersionNo,
+        };
+        conflicts.push(conflict);
+        await rememberConflict(conflict, store);
+      }
     }
   } finally {
     await store.set(OUTBOX_KEY, JSON.stringify(remaining));
+    await appendFailed(failedItems, store);
   }
-  return { completed, pending: remaining };
+  return { completed, failures, conflicts, pending: remaining };
 }

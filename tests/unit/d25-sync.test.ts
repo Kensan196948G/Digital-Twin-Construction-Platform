@@ -1,21 +1,28 @@
 // Drawing-to-5D 第2段階（社内サーバ版）クライアント同期の単体テスト。
 // IndexedDB は使わず、メモリの SyncStorage とモック fetch だけで検証する（Node 環境で動く）。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Site } from '../../src/d25';
+import { calc, loadProject, type Site } from '../../src/d25';
 import type { D25SiteDetail, D25SiteSummary, D25SiteVersionInfo } from '../../src/shared/d25-api';
 import {
+  clearConflict,
+  clearFailed,
   createSite,
+  dropOutbox,
   enqueuePush,
+  FAILED_KEY,
   flushOutbox,
   isServerMode,
   listSites,
   OUTBOX_KEY,
   pullSite,
   pushSite,
+  readConflicts,
+  readFailed,
   readOutbox,
   readSyncState,
   SyncError,
   verifySite,
+  withCostSummary,
   writeSyncState,
   type OutboxEntry,
   type SyncStorage,
@@ -38,6 +45,16 @@ class MemoryStorage implements SyncStorage {
   async set(key: string, value: string): Promise<void> {
     this.data.set(key, value);
   }
+}
+
+/** 配備時に埋め込まれる meta を模した document（H-5 の判定用）。 */
+function stubMetaDocument(content: string | null): void {
+  vi.stubGlobal('document', {
+    querySelector: (selector: string) =>
+      content !== null && selector.includes('d25-api-base')
+        ? { getAttribute: () => content }
+        : null,
+  });
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -89,6 +106,11 @@ function entry(siteId = SITE_ID, site: Site = makeSite(), baseVersion?: number):
   return { siteId, site, baseVersion, note: '画面から保存', queuedAt: '2026-06-01T00:00:00Z' };
 }
 
+/** 現場コードを変えた現場（別現場の競合の検証用）。 */
+function siteWithCode(code: string): Site {
+  return { ...makeSite(), site: { ...makeSite().site, code } };
+}
+
 /** index 番目の fetch 呼び出し。呼び出しが無ければ失敗させる（noUncheckedIndexedAccess 対策）。 */
 function fetchCall(index = 0): { url: string; init: RequestInit } {
   const call = fetchMock.mock.calls[index];
@@ -112,8 +134,9 @@ async function syncErrorOf(run: () => Promise<unknown>): Promise<SyncError> {
 }
 
 beforeEach(() => {
-  // API 関数は http/https の画面でのみ動く（file:// は「単一HTML」として扱う）
+  // 第2段階の画面（http(s) + meta あり）を既定にする。file:// や meta なしは各テストで上書きする。
   vi.stubGlobal('location', { protocol: 'https:' });
+  stubMetaDocument('/api/v2');
   fetchMock = vi.fn<FetchFn>(async () => jsonResponse({ error: { code: 'unexpected' } }, 500));
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -133,6 +156,15 @@ describe('d25-ui sync（同一オリジンのAPI）', () => {
     expect(init.method).toBe('GET');
     expect(init.credentials).toBe('same-origin');
     expect(new Headers(init.headers).get('Accept')).toBe('application/json');
+  });
+
+  it('API のベースは配備時の meta の content を使う', async () => {
+    stubMetaDocument('/api/v9');
+    fetchMock.mockResolvedValue(jsonResponse({ sites: [] }));
+
+    await listSites();
+
+    expect(fetchCall().url).toBe('/api/v9/sites');
   });
 
   it('現場の作成は site と note を POST し、site と version を返す', async () => {
@@ -210,6 +242,7 @@ describe('d25-ui sync（同一オリジンのAPI）', () => {
       head: 'GENESIS',
       count: 0,
       versionNo: 1,
+      metadataOk: true,
     };
     fetchMock.mockResolvedValue(jsonResponse(result));
 
@@ -284,6 +317,16 @@ describe('d25-ui sync（同一オリジンのAPI）', () => {
     expect(error.code).toBe('offline');
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('meta が無い配信画面（第1段階の現行配備）では通信せず offline エラー（H-5）', async () => {
+    stubMetaDocument(null);
+
+    const error = await syncErrorOf(() => listSites());
+
+    expect(error.code).toBe('offline');
+    expect(error.message).toBe('この画面は単一HTMLのため社内サーバに接続できません。');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
 
 describe('d25-ui sync（オフラインキュー）', () => {
@@ -305,12 +348,14 @@ describe('d25-ui sync（オフラインキュー）', () => {
     const result = await flushOutbox(store);
 
     expect(result.completed.map((x) => x.outcome.status)).toEqual(['ok']);
+    expect(result.failures).toEqual([]);
+    expect(result.conflicts).toEqual([]);
     expect(result.pending).toEqual([]);
     expect(await readOutbox(store)).toEqual([]);
     expect(jsonBody(fetchCall(1).init)).toMatchObject({ baseVersion: 1 });
   });
 
-  it('409 競合はキューから外して呼び出し側へ返す（自動で上書きしない）', async () => {
+  it('409 競合はキューから外し、sync-conflicts に保持して返す（自動で上書きしない）', async () => {
     const store = new MemoryStorage();
     await enqueuePush(entry(), store);
     fetchMock.mockResolvedValueOnce(
@@ -330,8 +375,116 @@ describe('d25-ui sync（オフラインキュー）', () => {
 
     expect(result.completed).toHaveLength(1);
     expect(result.completed[0]?.outcome).toEqual({ status: 'conflict', currentVersionNo: 5 });
+    expect(result.conflicts).toEqual([{ siteId: SITE_ID, siteCode: 'R01', currentVersionNo: 5 }]);
+    expect(await readConflicts(store)).toEqual(result.conflicts);
+    expect(result.failures).toEqual([]);
     expect(result.pending).toEqual([]);
     expect(await readOutbox(store)).toEqual([]);
+  });
+
+  it('別現場の競合も保持し、解消した現場の記録だけ消せる', async () => {
+    const store = new MemoryStorage();
+    await enqueuePush(entry('site_a', makeSite()), store);
+    await enqueuePush(entry('site_b', siteWithCode('R02')), store);
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            error: { code: 'version_conflict', message: '競合', details: { currentVersionNo: 2 } },
+          },
+          409,
+        ),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            error: { code: 'version_conflict', message: '競合', details: { currentVersionNo: 3 } },
+          },
+          409,
+        ),
+      );
+
+    const result = await flushOutbox(store);
+
+    expect(result.conflicts).toEqual([
+      { siteId: 'site_a', siteCode: 'R01', currentVersionNo: 2 },
+      { siteId: 'site_b', siteCode: 'R02', currentVersionNo: 3 },
+    ]);
+
+    await clearConflict('site_a', store);
+
+    expect((await readConflicts(store)).map((c) => c.siteId)).toEqual(['site_b']);
+  });
+
+  it.each([400, 403, 500] as const)('%i の失敗は退避して後続の送信を止めない', async (status) => {
+    const store = new MemoryStorage();
+    await enqueuePush(entry('site_bad', makeSite()), store);
+    await enqueuePush(entry('site_good', makeSite()), store);
+    fetchMock
+      .mockResolvedValueOnce(new Response('', { status }))
+      .mockResolvedValueOnce(jsonResponse({ version: version(2), site: summary() }, 201));
+
+    const result = await flushOutbox(store);
+
+    expect(result.completed.map((x) => x.entry.siteId)).toEqual(['site_good']);
+    expect(result.failures).toHaveLength(1);
+    expect(result.failures[0]).toMatchObject({ siteId: 'site_bad', status });
+    expect(result.pending).toEqual([]);
+    expect(await readOutbox(store)).toEqual([]);
+    expect((await readFailed(store)).map((f) => f.siteId)).toEqual(['site_bad']);
+    expect(await store.get(FAILED_KEY)).toContain('site_bad');
+
+    // flush は throw しないので、そのまま現在の現場の保存を続けられる
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ version: version(3), site: summary({ currentVersionNo: 3 }) }, 201),
+    );
+    await expect(pushSite('site_good', makeSite(), 2)).resolves.toMatchObject({ status: 'ok' });
+  });
+
+  it('応答が壊れている（200 だが契約違反）失敗も退避して後続を止めない', async () => {
+    const store = new MemoryStorage();
+    await enqueuePush(entry('site_bad', makeSite()), store);
+    await enqueuePush(entry('site_good', makeSite()), store);
+    fetchMock
+      // version / site が無い＝契約違反の 200
+      .mockResolvedValueOnce(jsonResponse({}))
+      .mockResolvedValueOnce(jsonResponse({ version: version(2), site: summary() }, 201));
+
+    const result = await flushOutbox(store);
+
+    expect(result.failures[0]).toMatchObject({
+      siteId: 'site_bad',
+      code: 'invalid_response',
+      status: 200,
+    });
+    expect(result.completed.map((x) => x.entry.siteId)).toEqual(['site_good']);
+    expect(result.pending).toEqual([]);
+  });
+
+  it('サーバ同期が無効な画面（status 0 の offline）ではキューを残す', async () => {
+    const store = new MemoryStorage();
+    await enqueuePush(entry(), store);
+    stubMetaDocument(null);
+
+    const result = await flushOutbox(store);
+
+    expect(result.pending.map((e) => e.siteId)).toEqual([SITE_ID]);
+    expect(result.failures).toEqual([]);
+    expect(await readOutbox(store)).toHaveLength(1);
+  });
+
+  it('ネットワーク失敗（status 0）だけはキューに残し、退避しない', async () => {
+    const store = new MemoryStorage();
+    await enqueuePush(entry('site_a', makeSite()), store);
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    const result = await flushOutbox(store);
+
+    expect(result.failures).toEqual([]);
+    expect(result.conflicts).toEqual([]);
+    expect(result.pending.map((e) => e.siteId)).toEqual(['site_a']);
+    expect(await readFailed(store)).toEqual([]);
+    expect((await readOutbox(store)).map((e) => e.siteId)).toEqual(['site_a']);
   });
 
   it('flush の途中で通信が切れたら、その項目から後ろを残す', async () => {
@@ -346,6 +499,68 @@ describe('d25-ui sync（オフラインキュー）', () => {
 
     expect(result.completed.map((x) => x.entry.siteId)).toEqual(['site_a']);
     expect(result.pending.map((e) => e.siteId)).toEqual(['site_b']);
+    expect((await readOutbox(store)).map((e) => e.siteId)).toEqual(['site_b']);
+  });
+
+  it('形の壊れた送信待ちは捨てずに sync-failed へ退避する', async () => {
+    const store = new MemoryStorage();
+    const good = entry();
+    const bad = { siteId: 'site_x', site: null, queuedAt: 1 };
+    await store.set(OUTBOX_KEY, JSON.stringify([good, bad]));
+
+    expect(await readOutbox(store)).toEqual([good]);
+    // 退避は1回だけ（読むたびに増えない）
+    expect(await readOutbox(store)).toEqual([good]);
+
+    const failed = await readFailed(store);
+    expect(failed).toHaveLength(1);
+    expect(failed[0]?.code).toBe('invalid_entry');
+    expect(failed[0]?.entry).toEqual(bad);
+  });
+
+  it('配列でない送信待ちは1件として退避し、キューを空にして先へ進む', async () => {
+    const store = new MemoryStorage();
+    await store.set(OUTBOX_KEY, JSON.stringify({ siteId: 'site_x' }));
+
+    expect(await readOutbox(store)).toEqual([]);
+
+    const failed = await readFailed(store);
+    expect(failed).toHaveLength(1);
+    expect(failed[0]?.entry).toEqual({ siteId: 'site_x' });
+  });
+
+  it('退避した失敗は破棄でき、送信待ちには影響しない', async () => {
+    const store = new MemoryStorage();
+    await enqueuePush(entry(), store);
+    await store.set(
+      FAILED_KEY,
+      JSON.stringify([
+        {
+          entry: {},
+          siteId: 'site_x',
+          siteCode: '',
+          failedAt: '2026-06-01T00:00:00Z',
+          status: 403,
+          code: 'forbidden',
+          message: '権限がありません',
+        },
+      ]),
+    );
+
+    await clearFailed(store);
+
+    expect(await readFailed(store)).toEqual([]);
+    expect((await readOutbox(store)).map((e) => e.siteId)).toEqual([SITE_ID]);
+  });
+
+  it('保存に成功した現場の古い送信待ちだけを取り除く', async () => {
+    const store = new MemoryStorage();
+    await enqueuePush(entry('site_a', makeSite()), store);
+    await enqueuePush(entry('site_b', makeSite()), store);
+
+    const outbox = await dropOutbox('site_a', store);
+
+    expect(outbox.map((e) => e.siteId)).toEqual(['site_b']);
     expect((await readOutbox(store)).map((e) => e.siteId)).toEqual(['site_b']);
   });
 
@@ -380,13 +595,38 @@ describe('d25-ui sync（オフラインキュー）', () => {
     expect(await store.get(OUTBOX_KEY)).toBeNull();
   });
 
-  it('壊れた送信待ちは黙って捨てず、読み出しでエラーにする', async () => {
+  it('JSONとして壊れた送信待ちは黙って捨てず、読み出しでエラーにする', async () => {
     const store = new MemoryStorage();
     await store.set(OUTBOX_KEY, '{');
 
     const error = await syncErrorOf(() => readOutbox(store));
 
     expect(error.code).toBe('storage_broken');
+  });
+});
+
+describe('d25-ui sync（集計ロールの原価）', () => {
+  it('集計のみの costSummary から KPI 用の costs を合成する（M-5）', async () => {
+    const rows = [
+      { month: '2026-04', actual: 10, commit: 1, labor: 2, total: 13 },
+      { month: '2026-05', actual: 20, commit: 0, labor: 0, total: 20 },
+    ];
+
+    const merged = withCostSummary(makeSite(), rows);
+    expect((merged as Site).site.name).toBe('架空護岸工事');
+
+    const { site } = await loadProject(merged);
+
+    expect(site.costs).toEqual([
+      { workType: '（集計）', month: '2026-04', actual: 10, commit: 1, labor: 2 },
+      { workType: '（集計）', month: '2026-05', actual: 20, commit: 0, labor: 0 },
+    ]);
+    // 基準月（2026-05）までの AC が集計値で計算でき、KPI が 0 や null に落ちない
+    const kpi = calc(site);
+    expect(kpi.ac).toBe(33);
+    // EVが0のためCPIは0（ACが0ならnull）、EAC(opt)は AC + (BAC - EV) で計算できる
+    expect(kpi.cpi).toBe(0);
+    expect(kpi.eac.opt).toBe(533);
   });
 });
 
@@ -398,7 +638,26 @@ describe('d25-ui sync（isServerMode）', () => {
     expect(isServerMode()).toBe(false);
   });
 
-  it('http/https は接続あり、file: は接続なし', () => {
+  it('document が無い環境でも落ちず false になる', () => {
+    vi.stubGlobal('document', undefined);
+
+    expect(() => isServerMode()).not.toThrow();
+    expect(isServerMode()).toBe(false);
+  });
+
+  it('http(s) でも meta が無ければ false（第1段階の配信HTML）', () => {
+    stubMetaDocument(null);
+
+    expect(isServerMode()).toBe(false);
+  });
+
+  it('meta の内容が空なら false になる', () => {
+    stubMetaDocument('');
+
+    expect(isServerMode()).toBe(false);
+  });
+
+  it('http(s) で meta があれば true、file: は false', () => {
     vi.stubGlobal('location', { protocol: 'http:' });
     expect(isServerMode()).toBe(true);
 
