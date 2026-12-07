@@ -79,11 +79,11 @@ export function diffAssignments(
   const d: AssignmentDiff = { added: [], removed: [], changed: [] };
   for (const layer of Object.keys(after).sort()) {
     const to = after[layer] as string;
-    if (!(layer in before)) d.added.push({ layer, to });
+    if (!Object.hasOwn(before, layer)) d.added.push({ layer, to });
     else if (before[layer] !== to) d.changed.push({ layer, from: before[layer] as string, to });
   }
   for (const layer of Object.keys(before).sort()) {
-    if (!(layer in after)) d.removed.push({ layer, from: before[layer] as string });
+    if (!Object.hasOwn(after, layer)) d.removed.push({ layer, from: before[layer] as string });
   }
   return d;
 }

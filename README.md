@@ -179,7 +179,7 @@
 | 設計   | OpenDesign `tech-utility` + anti-slop lint | —                                  |
 | テスト | Vitest（Unit / Integration）               | Previewスモーク（配備後）          |
 
-> **設計判断（ADR-0001）**: 構想書の技術選定は「叩き台」で、承認済み実装はありませんでした。MVPの最重要条件は「Cloudflare Previewで主要価値を操作できること」なので、APIをTypeScript（Hono）で実装し、ローカルはPostgreSQL、PreviewはD1としました。FastAPIはWorkersで動かず、ローカルPostgreSQLをインターネットへ公開する選択は避けています。詳細は [docs/architecture.md](docs/architecture.md)。
+> **設計判断（ADR-0001）**: 構想書の技術選定は「叩き台」で、承認済み実装はありませんでした。MVPの最重要条件は「Cloudflare Previewで主要価値を操作できること」なので、APIをTypeScript（Hono）で実装し、ローカルはPostgreSQL、PreviewはD1としました。FastAPIはWorkersで動かず、ローカルPostgreSQLをインターネットへ公開する選択は避けています。詳細は [docs/architecture.md](docs/legacy-mvp/architecture.md)。
 
 ---
 
@@ -270,8 +270,8 @@ pnpm dev:web
 
 |     | ドキュメント                                            | 内容                                              |
 | --- | ------------------------------------------------------- | ------------------------------------------------- |
-| 🎯  | [要件・MVP範囲](docs/requirements.md)                   | 目的、利用者、主要3フロー、対象外、受入条件       |
-| 🏗️  | [アーキテクチャ](docs/architecture.md)                  | 全体像、計算パイプライン、ADR、セキュリティ       |
+| 🎯  | [要件・MVP範囲](docs/legacy-mvp/requirements.md)        | 目的、利用者、主要3フロー、対象外、受入条件       |
+| 🏗️  | [アーキテクチャ](docs/legacy-mvp/architecture.md)       | 全体像、計算パイプライン、ADR、セキュリティ       |
 | 🗄️  | [データベース](docs/database.md)                        | 14テーブル、Migration、Seed、バックアップ/復旧    |
 | 🌐  | [API](docs/api.md)                                      | 認証、エラー形式、エンドポイント、計算式          |
 | 🧪  | [テスト](docs/test.md)                                  | 実行コマンド、結果、カバレッジの境界              |
