@@ -241,14 +241,17 @@ if (tokenPairPartial) {
       `db=${String(health?.db ?? 'n/a')}`,
       `appEnv=${String(health?.appEnv ?? 'n/a')}${authHint(response.status, health)}`,
     ].join(' / ');
-    ok ? pass('health', detail) : fail('health', detail);
+    if (ok) pass('health', detail);
+    else fail('health', detail);
 
     // Access が付与するヘッダとアプリのセキュリティヘッダ（/api/* は Hono が付与）。
     const securityHeaders = ['x-content-type-options', 'x-frame-options', 'referrer-policy'];
     const missing = securityHeaders.filter((name) => response.headers.get(name) === null);
-    missing.length === 0
-      ? pass('セキュリティヘッダ（API）', securityHeaders.join(', '))
-      : fail('セキュリティヘッダ（API）', `不足: ${missing.join(', ')}`);
+    if (missing.length === 0) {
+      pass('セキュリティヘッダ（API）', securityHeaders.join(', '));
+    } else {
+      fail('セキュリティヘッダ（API）', `不足: ${missing.join(', ')}`);
+    }
   } catch (error) {
     fail('health', `通信エラー: ${errorDetail(error)}`);
   }
@@ -262,7 +265,8 @@ if (tokenPairPartial) {
       `version=${version || 'n/a'}${expectVersion ? `（期待 ${expectVersion}）` : ''}`,
       `commit=${commit || 'n/a'}${expectCommit ? `（期待 ${expectCommit}）` : ''}`,
     ].join(' / ');
-    versionOk && commitOk ? pass('version / commit', detail) : fail('version / commit', detail);
+    if (versionOk && commitOk) pass('version / commit', detail);
+    else fail('version / commit', detail);
   } else {
     skip(
       'version / commit',
@@ -284,7 +288,8 @@ if (tokenPairPartial) {
       `role=${role ?? 'n/a'}`,
       `authMode=${String(me?.authMode ?? 'n/a')}${authHint(response.status, me)}`,
     ].join(' / ');
-    ok ? pass('me', detail) : fail('me', detail);
+    if (ok) pass('me', detail);
+    else fail('me', detail);
   } catch (error) {
     fail('me', `通信エラー: ${errorDetail(error)}`);
   }
@@ -303,7 +308,8 @@ if (tokenPairPartial) {
       `${projects.length} 件`,
       project?.code ?? 'none',
     ].join(' / ');
-    ok ? pass('projects', detail) : fail('projects', `${detail}（Seed 未投入の可能性）`);
+    if (ok) pass('projects', detail);
+    else fail('projects', `${detail}（Seed 未投入の可能性）`);
   } catch (error) {
     fail('projects', `通信エラー: ${errorDetail(error)}`);
   }
@@ -334,7 +340,8 @@ if (tokenPairPartial) {
               `紐づけ ${linkRate ?? 'n/a'}%`,
             ].join(' / ')
           : `HTTP ${response.status} / dashboard を取得できません${authHint(response.status, body)}`;
-      ok ? pass('dashboard', detail) : fail('dashboard', detail);
+      if (ok) pass('dashboard', detail);
+      else fail('dashboard', detail);
     } catch (error) {
       fail('dashboard', `通信エラー: ${errorDetail(error)}`);
     }
@@ -346,9 +353,11 @@ if (tokenPairPartial) {
     const response = await request('/', { headers: { ...authHeaders, accept: 'text/html' } });
     const contentType = (response.headers.get('content-type') ?? '').split(';')[0];
     const ok = response.status === 200 && contentType.includes('text/html');
-    ok
-      ? pass('UI（認証済み）', `HTTP ${response.status} / ${contentType}`)
-      : fail('UI（認証済み）', `HTTP ${response.status} / ${contentType || 'content-type なし'}`);
+    if (ok) {
+      pass('UI（認証済み）', `HTTP ${response.status} / ${contentType}`);
+    } else {
+      fail('UI（認証済み）', `HTTP ${response.status} / ${contentType || 'content-type なし'}`);
+    }
   } catch (error) {
     fail('UI（認証済み）', `通信エラー: ${errorDetail(error)}`);
   }
