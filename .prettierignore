@@ -1,0 +1,6 @@
+dist/
+node_modules/
+pnpm-lock.yaml
+docs/source/
+.wrangler/
+docs/design/ui-mockup.html

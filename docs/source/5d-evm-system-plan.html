@@ -1,0 +1,882 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5D EVM システム化構想書</title>
+<style>
+:root{
+  --bg:#f6f5f1; --panel:#ffffff; --panel2:#f0eee8; --fg:#1d1f22; --muted:#5d6168; --line:#dcd8cf;
+  --accent:#1f5f8b; --accent-soft:#e3eef6; --ok:#2e7d4f; --ok-soft:#e4f2ea; --warn:#a96a00; --warn-soft:#fbf0dc;
+  --bad:#b23a3a; --bad-soft:#f8e3e3; --pv:#6b7280; --ev:#1f5f8b; --ac:#c2552d;
+  --font:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Meiryo",system-ui,sans-serif;
+  --mono:ui-monospace,"SFMono-Regular",Consolas,"BIZ UDGothic",monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#15171a; --panel:#1d2024; --panel2:#24282d; --fg:#e8e6e1; --muted:#a3a7ad; --line:#353a40;
+    --accent:#6fb0dd; --accent-soft:#1f3242; --ok:#6cc893; --ok-soft:#1d3327; --warn:#e2ad55; --warn-soft:#3a2f1c;
+    --bad:#ec8a8a; --bad-soft:#3d2224; --pv:#9aa1ab; --ev:#6fb0dd; --ac:#ec9a74;
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);font-size:15px;line-height:1.75;-webkit-text-size-adjust:100%}
+a{color:var(--accent)}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);max-width:1320px;margin:0 auto}
+nav.toc{position:sticky;top:0;height:100vh;overflow:auto;padding:28px 18px 28px 22px;border-right:1px solid var(--line)}
+nav.toc .brand{font-size:12px;letter-spacing:.08em;color:var(--muted);margin-bottom:6px}
+nav.toc .ttl{font-weight:700;font-size:15px;line-height:1.5;margin-bottom:18px}
+nav.toc ol{list-style:none;margin:0;padding:0;counter-reset:t}
+nav.toc li{margin:0}
+nav.toc a{display:block;padding:5px 10px;border-radius:6px;color:var(--fg);text-decoration:none;font-size:13.5px;line-height:1.5}
+nav.toc a:hover{background:var(--panel2)}
+nav.toc a.active{background:var(--accent-soft);color:var(--accent);font-weight:600}
+nav.toc .num{display:inline-block;width:26px;color:var(--muted);font-family:var(--mono);font-size:12px}
+main{padding:36px 44px 80px;min-width:0}
+header.cover{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:34px 36px;margin-bottom:28px}
+.kicker{font-size:12px;letter-spacing:.1em;color:var(--accent);font-weight:700}
+h1{font-size:30px;line-height:1.35;margin:8px 0 10px}
+.lead{color:var(--muted);margin:0 0 18px;font-size:15.5px}
+.meta{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px;color:var(--muted)}
+.meta b{color:var(--fg);font-weight:600}
+.badge{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:999px;background:var(--panel2);color:var(--muted);border:1px solid var(--line);white-space:nowrap}
+.badge.draft{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:30px 34px;margin-bottom:22px;scroll-margin-top:16px}
+section > h2{font-size:21px;margin:0 0 4px;display:flex;align-items:baseline;gap:12px}
+section > h2 .sn{font-family:var(--mono);font-size:14px;color:var(--accent);font-weight:600}
+section > .sub{color:var(--muted);margin:0 0 20px;font-size:14px}
+h3{font-size:16px;margin:26px 0 10px}
+h3:first-of-type{margin-top:8px}
+p{margin:0 0 12px}
+ul,ol{margin:0 0 12px;padding-left:1.4em}
+li{margin:2px 0}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.card{background:var(--panel2);border-radius:10px;padding:16px 18px;border:1px solid transparent}
+.card h4{margin:0 0 6px;font-size:14.5px}
+.card p,.card li{font-size:13.5px;color:var(--muted)}
+.card p:last-child,.card ul:last-child{margin-bottom:0}
+.card .tag{font-family:var(--mono);font-size:11.5px;color:var(--accent);font-weight:600}
+.stat{background:var(--panel2);border-radius:10px;padding:14px 16px}
+.stat .l{font-size:12px;color:var(--muted)}
+.stat .v{font-size:19px;font-weight:700;line-height:1.4;margin-top:2px}
+.stat .d{font-size:12.5px;color:var(--muted)}
+.callout{border-left:4px solid var(--accent);background:var(--accent-soft);padding:12px 16px;border-radius:0 8px 8px 0;margin:14px 0;font-size:14px}
+.callout.warn{border-color:var(--warn);background:var(--warn-soft)}
+.callout.bad{border-color:var(--bad);background:var(--bad-soft)}
+.callout.ok{border-color:var(--ok);background:var(--ok-soft)}
+.callout b{font-weight:700}
+.tbl-wrap{overflow-x:auto;margin:6px 0 14px;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:13.5px;min-width:560px}
+th,td{padding:9px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+thead th{background:var(--panel2);font-size:12.5px;color:var(--muted);font-weight:600;white-space:nowrap}
+tbody tr:last-child td{border-bottom:none}
+td.c,th.c{text-align:center}
+td code,p code,li code{font-family:var(--mono);font-size:12.5px;background:var(--panel2);padding:1px 5px;border-radius:4px}
+.formula{font-family:var(--mono);font-size:13px;background:var(--panel2);padding:2px 7px;border-radius:5px;white-space:nowrap}
+.pill{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:600}
+.pill.ok{background:var(--ok-soft);color:var(--ok)}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.pill.bad{background:var(--bad-soft);color:var(--bad)}
+.pill.info{background:var(--accent-soft);color:var(--accent)}
+.diagram{background:var(--panel2);border-radius:10px;padding:14px;margin:8px 0 16px;overflow-x:auto}
+.diagram svg{display:block;width:100%;height:auto;min-width:640px}
+.diagram .cap{font-size:12px;color:var(--muted);margin-top:6px}
+svg text{font-family:var(--font)}
+/* calculator */
+.calc{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px}
+.calc .inputs{background:var(--panel2);border-radius:10px;padding:16px 18px}
+.calc label{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13.5px;margin:8px 0}
+.calc label span small{display:block;color:var(--muted);font-size:11.5px}
+.calc input{width:96px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--fg);font-size:14px;text-align:right;font-family:var(--mono)}
+.calc input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.calc .btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+button{font-family:var(--font);font-size:13px;padding:6px 12px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--fg);cursor:pointer}
+button:hover{border-color:var(--accent);color:var(--accent)}
+.out-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.out{background:var(--panel2);border-radius:9px;padding:10px 12px}
+.out .l{font-size:11.5px;color:var(--muted)}
+.out .v{font-size:20px;font-weight:700;font-family:var(--mono);line-height:1.35}
+.out .f{font-size:11px;color:var(--muted);font-family:var(--mono)}
+.verdict{margin-top:12px;border-radius:10px;padding:12px 16px;font-size:14px}
+.verdict.ok{background:var(--ok-soft)} .verdict.warn{background:var(--warn-soft)} .verdict.bad{background:var(--bad-soft)}
+.verdict b{font-size:15px}
+#eacChart{margin-top:12px}
+/* roadmap */
+.phase-list{display:grid;gap:12px}
+.phase{display:grid;grid-template-columns:150px minmax(0,1fr);gap:16px;background:var(--panel2);border-radius:10px;padding:14px 18px}
+.phase .when{font-size:12.5px;color:var(--muted)}
+.phase .when b{display:block;font-size:15px;color:var(--fg)}
+.phase h4{margin:0 0 4px;font-size:14.5px}
+.phase ul{font-size:13.5px;margin-bottom:6px}
+.phase .gate{font-size:12.5px;color:var(--accent)}
+footer{color:var(--muted);font-size:12.5px;text-align:center;padding:10px 0 0}
+/* single-section view */
+main section{display:none}
+main section.active{display:block;animation:fadein .18s ease}
+header.cover{display:none}
+body.on-s0 header.cover{display:block}
+@keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.crumb{font-size:12px;color:var(--muted);margin:0 0 10px}
+.pager{display:flex;justify-content:space-between;gap:12px;margin-top:26px;padding-top:18px;border-top:1px solid var(--line)}
+.pager a{display:flex;flex-direction:column;max-width:48%;padding:10px 14px;border:1px solid var(--line);border-radius:9px;text-decoration:none;color:var(--fg);font-size:13.5px;line-height:1.5}
+.pager a:hover{border-color:var(--accent);color:var(--accent)}
+.pager a small{color:var(--muted);font-size:11.5px}
+.pager a.next{margin-left:auto;text-align:right}
+@media (prefers-reduced-motion:reduce){main section.active{animation:none}}
+.menu-btn{display:none}
+@media (max-width:980px){
+  .layout{grid-template-columns:1fr}
+  nav.toc{position:fixed;inset:0 30% 0 0;max-width:300px;z-index:20;background:var(--panel);transform:translateX(-105%);transition:transform .2s;height:100vh}
+  nav.toc.open{transform:none;box-shadow:0 0 40px rgba(0,0,0,.25)}
+  .menu-btn{display:inline-block;position:fixed;right:14px;bottom:14px;z-index:21;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+  main{padding:20px 16px 70px}
+  section,header.cover{padding:22px 18px}
+  .g3,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .calc{grid-template-columns:1fr}
+  .out-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:560px){
+  .g2,.g3,.g4{grid-template-columns:1fr}
+  h1{font-size:23px}
+  .phase{grid-template-columns:1fr;gap:4px}
+}
+@media print{
+  body{background:#fff;font-size:11pt}
+  nav.toc,.menu-btn,.calc .btns,.pager,.crumb{display:none !important}
+  main section,header.cover{display:block !important;animation:none}
+  .layout{display:block}
+  main{padding:0}
+  section,header.cover{border:none;padding:0 0 10pt;break-inside:avoid-page}
+  section{break-before:page}
+}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav class="toc" id="toc">
+  <div class="brand">TCG＆みらい建設DX・AI共創コミュニティ</div>
+  <div class="ttl">5D EVM<br>システム化構想書</div>
+  <ol>
+    <li><a href="#s0"><span class="num">00</span>エグゼクティブサマリー</a></li>
+    <li><a href="#s1"><span class="num">01</span>背景と課題</a></li>
+    <li><a href="#s2"><span class="num">02</span>目的・スコープ</a></li>
+    <li><a href="#s3"><span class="num">03</span>利用者と業務シナリオ</a></li>
+    <li><a href="#s4"><span class="num">04</span>機能構成</a></li>
+    <li><a href="#s5"><span class="num">05</span>計算ロジックと試算</a></li>
+    <li><a href="#s6"><span class="num">06</span>出来高（EV）計上ルール</a></li>
+    <li><a href="#s7"><span class="num">07</span>原価（AC）の補正設計</a></li>
+    <li><a href="#s8"><span class="num">08</span>判定ルールとアラート</a></li>
+    <li><a href="#s9"><span class="num">09</span>データモデル・コード体系</a></li>
+    <li><a href="#s10"><span class="num">10</span>システム構成</a></li>
+    <li><a href="#s11"><span class="num">11</span>非機能要件・統制</a></li>
+    <li><a href="#s12"><span class="num">12</span>働き方・人権への配慮</a></li>
+    <li><a href="#s13"><span class="num">13</span>導入ロードマップ</a></li>
+    <li><a href="#s14"><span class="num">14</span>推進体制（RACI）</a></li>
+    <li><a href="#s15"><span class="num">15</span>リスクと対策</a></li>
+    <li><a href="#s16"><span class="num">16</span>効果測定（KPI）</a></li>
+    <li><a href="#s17"><span class="num">17</span>決定事項と次の一歩</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="cover">
+  <div class="kicker">システム化 詳細企画・構想案</div>
+  <h1>5D EVM ── 出来高と原価をつなぐ<br>リアルタイム着地見込みシステム</h1>
+  <p class="lead">BIM部材 × 工程 × 実行予算を1つの部材に結びつけ、PV・EV・ACからCPI・SPI・着地見込み（EAC）を日次で算出。経営判断のルールまで含めてループを回すための、システム化の構想と進め方を示します。</p>
+  <div class="meta">
+    <span><b>版</b> v0.1（構想案）</span>
+    <span><b>作成日</b> 2026年10月25日</span>
+    <span><b>原典</b> 説明資料「5D化：出来高と原価をつなぐリアルタイムEVM」</span>
+    <span class="badge draft">ドラフト・レビュー用</span>
+  </div>
+  <p style="font-size:12.5px;color:var(--muted);margin:14px 0 0">※ 本書の数値例（BAC 10億円・工期12ヶ月 ほか）は原典資料と同じ説明用の架空工事です。閾値・期間・体制は叩き台であり、社内合意により確定させます。</p>
+</header>
+
+<!-- 00 -->
+<section id="s0">
+  <h2><span class="sn">00</span>エグゼクティブサマリー</h2>
+  <p class="sub">何を作り、何が変わり、最初に何を決めるか</p>
+  <div class="grid g4">
+    <div class="stat"><div class="l">目指す姿</div><div class="v">着地を毎日読む</div><div class="d">月次原価会議を待たず、2ヶ月目で兆候を掴む</div></div>
+    <div class="stat"><div class="l">最初の対象</div><div class="v">パイロット1現場</div><div class="d">BIM運用中の建築工事を1件選定</div></div>
+    <div class="stat"><div class="l">最重要の前工程</div><div class="v">コード体系の統一</div><div class="d">BIM部材 ↔ 実行予算内訳の対応付け</div></div>
+    <div class="stat"><div class="l">経営への出力</div><div class="v">EAC 3シナリオ</div><div class="d">楽観・標準・悲観の幅＋判定区分</div></div>
+  </div>
+  <h3>構想の要点</h3>
+  <ol>
+    <li><b>データの結節点を「部材」に置く。</b>BIM部材ID・工程アクティビティ・実行予算コードを1対1（または按分ルール付きの1対多）で紐づけるマスタを中核に据えます。</li>
+    <li><b>EVは「完了の確定」から自動計上する。</b>日報・写真・検査記録で完了が確定した部材に、工種別の計上ルール（0/100、50/50、数量比率、マイルストン）を適用します。</li>
+    <li><b>ACの遅れを補正する。</b>請求書ベースの実績原価に、発注確定額（コミット原価）の出来高相当分と労務日報からの推定労務費を加え、CPIが実態より良く見える問題を抑えます。</li>
+    <li><b>判断ルールを先に決め、システムに埋め込む。</b>「計画どおり／要注意／要対策」の閾値と責任者をマスタ化し、判定と通知・対策記録・再ベースラインまでを一連の流れにします。</li>
+    <li><b>小さく始めて、統制を効かせて広げる。</b>Phase 0（ルール整備）→ Phase 1（パイロット）→ Phase 2（自動連携）→ Phase 3（全社展開）の段階導入とし、各フェーズに移行判定を置きます。</li>
+  </ol>
+  <div class="callout"><b>最初の意思決定：</b>パイロット現場の選定、正とする原価マスタ（どのシステムのコードを基準にするか）、EV計上ルールと判定閾値の承認者。詳細は <a href="#s17">17章</a>。</div>
+</section>
+
+<!-- 01 -->
+<section id="s1">
+  <h2><span class="sn">01</span>背景と課題</h2>
+  <p class="sub">デジタルツインを中心に回す4段階ループのうち、本システムは「02｜5D」を担う</p>
+  <div class="diagram">
+    <svg viewBox="0 0 860 210" role="img" aria-label="4段階ループ">
+      <defs><marker id="ar" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs>
+      <g font-size="13">
+        <rect x="10" y="30" width="185" height="110" rx="10" fill="var(--panel)" stroke="var(--line)"/>
+        <text x="24" y="54" fill="var(--muted)" font-size="12">01</text>
+        <text x="24" y="78" fill="var(--fg)" font-weight="700">現場の実態を吸い上げる</text>
+        <text x="24" y="100" fill="var(--muted)" font-size="11.5">日報・写真・点群・検査記録</text>
+        <text x="24" y="118" fill="var(--muted)" font-size="11.5">発注・労務から原価を収集</text>
+        <rect x="225" y="20" width="195" height="130" rx="10" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2"/>
+        <text x="239" y="44" fill="var(--accent)" font-size="12" font-weight="700">02｜5D（本システム）</text>
+        <text x="239" y="68" fill="var(--fg)" font-weight="700">統合モデルに反映する</text>
+        <text x="239" y="90" fill="var(--muted)" font-size="11.5">BIM部材×工程×予算で</text>
+        <text x="239" y="108" fill="var(--muted)" font-size="11.5">PV・EV・ACを自動更新</text>
+        <text x="239" y="126" fill="var(--muted)" font-size="11.5">CPI・SPI・EACを算出</text>
+        <rect x="450" y="30" width="185" height="110" rx="10" fill="var(--panel)" stroke="var(--line)"/>
+        <text x="464" y="54" fill="var(--muted)" font-size="12">03</text>
+        <text x="464" y="78" fill="var(--fg)" font-weight="700">経営が判断する</text>
+        <text x="464" y="100" fill="var(--muted)" font-size="11.5">閾値で監視し、</text>
+        <text x="464" y="118" fill="var(--muted)" font-size="11.5">対策を決める</text>
+        <rect x="665" y="30" width="185" height="110" rx="10" fill="var(--panel)" stroke="var(--line)"/>
+        <text x="679" y="54" fill="var(--muted)" font-size="12">04</text>
+        <text x="679" y="78" fill="var(--fg)" font-weight="700">計画に戻す</text>
+        <text x="679" y="100" fill="var(--muted)" font-size="11.5">工法・人員・発注を見直し</text>
+        <text x="679" y="118" fill="var(--muted)" font-size="11.5">ベースライン（PV）を引き直す</text>
+        <line x1="196" y1="85" x2="222" y2="85" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#ar)"/>
+        <line x1="421" y1="85" x2="447" y2="85" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#ar)"/>
+        <line x1="636" y1="85" x2="662" y2="85" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#ar)"/>
+        <path d="M757,141 L757,185 L102,185 L102,144" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+        <text x="430" y="203" text-anchor="middle" fill="var(--muted)" font-size="11.5">新しい計画が次の周回の基準（PV）になる</text>
+      </g>
+    </svg>
+  </div>
+  <h3>現状の課題（想定）</h3>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>領域</th><th>現状</th><th>結果として起きること</th></tr></thead>
+    <tbody>
+      <tr><td>原価把握</td><td>請求書ベースの月次集計。実績確定まで1〜2ヶ月遅れる</td><td>超過の兆候を把握するのが遅れ、挽回策の選択肢が狭まる</td></tr>
+      <tr><td>出来高把握</td><td>現場ごとの感覚値・Excel集計。計上ルールが統一されていない</td><td>同じCPIでも現場ごとに意味が違い、比較・集約できない</td></tr>
+      <tr><td>予算とBIMの分断</td><td>実行予算の内訳（工種・科目）とBIM部材が紐づいていない</td><td>「どの部材が終わったから、いくら進んだか」を自動で出せない</td></tr>
+      <tr><td>判断の基準</td><td>着地見込みは担当者の見立てで1点提示。判断の閾値が事前に決まっていない</td><td>報告のたびに議論が振り出しに戻り、対策決定が遅れる</td></tr>
+      <tr><td>計画の更新</td><td>対策を決めても、計画（ベースライン）が版管理されない</td><td>何に対して遅れているのかが曖昧になり、ループが回らない</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- 02 -->
+<section id="s2">
+  <h2><span class="sn">02</span>目的・スコープ</h2>
+  <p class="sub">作るもの・作らないものを最初に線引きする</p>
+  <h3>目的</h3>
+  <div class="grid g3">
+    <div class="card"><span class="tag">G1</span><h4>早期警戒</h4><p>コスト・工程の悪化を、月次会議より前（週次〜日次）に検知する。</p></div>
+    <div class="card"><span class="tag">G2</span><h4>着地見込みの説明可能性</h4><p>EACを前提付きの幅で示し、根拠（どの部材・どの原価）まで辿れるようにする。</p></div>
+    <div class="card"><span class="tag">G3</span><h4>判断と計画の連結</h4><p>判定→対策決定→再ベースラインを記録し、次の周回の基準に反映する。</p></div>
+  </div>
+  <h3>スコープ</h3>
+  <div class="grid g2">
+    <div class="card"><h4>対象（Phase 1〜3）</h4><ul>
+      <li>BIM部材・工程・実行予算の対応マスタ（コード体系）</li>
+      <li>完了確定の取込とEV自動計上</li>
+      <li>実績原価・コミット原価・労務日報の集約とAC補正</li>
+      <li>EVM指標・EAC 3シナリオ・TCPI・工期見込みの計算</li>
+      <li>判定ルール・通知・対策記録・ベースライン版管理</li>
+      <li>現場／支店／経営の3階層ダッシュボード、4Dビューア上の部材色分け</li>
+      <li>監査証跡とデータリネージ</li>
+    </ul></div>
+    <div class="card"><h4>対象外（本構想では作らない）</h4><ul>
+      <li>原価管理・購買・会計システムそのものの置き換え（連携のみ）</li>
+      <li>BIMモデルの作成・編集機能（CDE／BIMツール側で実施）</li>
+      <li>工程表作成ツールの置き換え（工程網はスケジューラ側が正）</li>
+      <li>個人単位の生産性評価・人事評価への利用（<a href="#s12">12章</a>参照）</li>
+      <li>会計上の見積総原価・工事損失引当金の自動確定（参考値の提供まで）</li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- 03 -->
+<section id="s3">
+  <h2><span class="sn">03</span>利用者と業務シナリオ</h2>
+  <p class="sub">誰が、いつ、何を見て、何をするか</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>利用者</th><th>主な画面・出力</th><th>頻度</th><th>システム上の行動</th></tr></thead>
+    <tbody>
+      <tr><td>現場担当（工事係）</td><td>完了確定入力、部材別進捗、未確定リスト</td><td>日次</td><td>日報・写真・検査結果に基づき部材の完了を確定（承認依頼）</td></tr>
+      <tr><td>現場所長</td><td>現場ダッシュボード（CPI・SPI推移、工種別差異、TCPI）</td><td>日次〜週次</td><td>完了確定の承認、要注意時の原因・対策報告の登録</td></tr>
+      <tr><td>工事部門長・支店長</td><td>支店内の現場一覧（判定区分の分布、EACの幅）</td><td>週次</td><td>要注意現場のレビュー、要対策への引き上げ判断</td></tr>
+      <tr><td>経営会議</td><td>経営ダッシュボード（全社EAC合計、要対策現場、悲観シナリオの予備費）</td><td>月次＋随時</td><td>対策の決定、ベースライン引き直しの承認</td></tr>
+      <tr><td>原価管理・経理</td><td>AC内訳（実績／コミット／推定）、会計見積との差異表</td><td>月次</td><td>AC補正値の確認、会計上の見積総原価との突合</td></tr>
+      <tr><td>BIM推進・工務</td><td>コード対応マスタ、未紐づけ部材・予算の一覧</td><td>随時</td><td>部材 ↔ 予算コードの紐づけ、モデル更新の反映</td></tr>
+      <tr><td>IT/DX部門</td><td>連携ジョブ監視、データ品質レポート、監査ログ</td><td>日次</td><td>連携障害の一次対応、権限管理、変更管理</td></tr>
+    </tbody>
+  </table></div>
+  <h3>代表シナリオ：6ヶ月目で「要対策」に至るまで</h3>
+  <ol>
+    <li>現場担当が3階床スラブの打設完了を、写真と検査記録を添えて確定。所長が承認すると、実行予算1,200万円がEVに加算される。</li>
+    <li>夜間バッチで発注確定額・労務日報を取り込み、ACを補正。CPI・SPI・EACを再計算する。</li>
+    <li>2ヶ月目からCPI・SPIが0.95を割り始め、2週連続で「要注意」に。所長に原因・対策の登録依頼が通知される。</li>
+    <li>6ヶ月目でSPI 0.80、超過見込み1.0億円（予算の10%）となり「要対策」。経営会議の議題に自動登録される。</li>
+    <li>経営会議が工法変更・人員追加・発注見直しを決定。決定内容と新ベースライン（v2）を登録し、以降はv2を基準にPVを計算する。</li>
+  </ol>
+</section>
+
+<!-- 04 -->
+<section id="s4">
+  <h2><span class="sn">04</span>機能構成</h2>
+  <p class="sub">12の機能をループの4段階に沿って配置する</p>
+  <div class="grid g3">
+    <div class="card"><span class="tag">F-01｜取込</span><h4>現場実績取込</h4><p>日報・写真・検査記録・点群から部材の完了イベントを生成。承認ワークフロー付き。</p></div>
+    <div class="card"><span class="tag">F-02｜マスタ</span><h4>コード体系マスタ</h4><p>BIM部材ID・工程アクティビティ・実行予算コード（工種・科目）の対応と按分ルールを管理。</p></div>
+    <div class="card"><span class="tag">F-03｜計画</span><h4>ベースライン管理</h4><p>PV曲線を版として保持。再ベースラインは承認制とし、旧版との比較を可能にする。</p></div>
+    <div class="card"><span class="tag">F-04｜計算</span><h4>EV計上エンジン</h4><p>工種別の計上ルール（0/100・50/50・数量比率・マイルストン）を適用してEVを算出。</p></div>
+    <div class="card"><span class="tag">F-05｜集約</span><h4>原価集約・AC補正</h4><p>実績原価＋コミット原価の出来高相当分＋労務推定額で補正ACを作り、内訳を保持。</p></div>
+    <div class="card"><span class="tag">F-06｜計算</span><h4>EVM指標計算</h4><p>CV・SV・CPI・SPI・TCPIを日次で計算。工種・工区・現場・支店・全社で集約。</p></div>
+    <div class="card"><span class="tag">F-07｜予測</span><h4>着地見込み</h4><p>EACを楽観・標準・悲観の3シナリオで算出。工期見込みは工程網の結果と併記。</p></div>
+    <div class="card"><span class="tag">F-08｜監視</span><h4>判定・アラート</h4><p>閾値マスタに基づく判定区分の付与、継続期間の判定、Teams・メールでの通知。</p></div>
+    <div class="card"><span class="tag">F-09｜可視化</span><h4>ダッシュボード・4D連携</h4><p>現場／支店／経営の3階層。4Dビューアで部材をEV計上状況に応じて色分け表示。</p></div>
+    <div class="card"><span class="tag">F-10｜判断</span><h4>対策・意思決定記録</h4><p>原因・対策・決定者・期限を記録し、再ベースライン（F-03）につなぐ。</p></div>
+    <div class="card"><span class="tag">F-11｜統制</span><h4>監査証跡・リネージ</h4><p>指標値ごとに元データ（部材・伝票・日報）と計算ルール版を辿れるようにする。</p></div>
+    <div class="card"><span class="tag">F-12｜基盤</span><h4>認証・権限管理</h4><p>Entra ID によるSSO。現場・支店・全社のデータ範囲と役割で権限を制御。</p></div>
+  </div>
+</section>
+
+<!-- 05 -->
+<section id="s5">
+  <h2><span class="sn">05</span>計算ロジックと試算</h2>
+  <p class="sub">原典資料の式をそのまま実装対象とし、計算の前提を明示する</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>指標</th><th>式</th><th>意味</th><th>例題（6ヶ月目）</th></tr></thead>
+    <tbody>
+      <tr><td>CV（コスト差異）</td><td><span class="formula">EV − AC</span></td><td>マイナスなら割高</td><td>−0.4億</td></tr>
+      <tr><td>SV（スケジュール差異）</td><td><span class="formula">EV − PV</span></td><td>マイナスなら遅れ（金額換算）</td><td>−1.0億</td></tr>
+      <tr><td>CPI</td><td><span class="formula">EV ÷ AC</span></td><td>1円あたりの出来高</td><td>0.91</td></tr>
+      <tr><td>SPI</td><td><span class="formula">EV ÷ PV</span></td><td>計画に対する進捗率</td><td>0.80</td></tr>
+      <tr><td>EAC 楽観</td><td><span class="formula">AC + (BAC − EV)</span></td><td>残りは計画効率に戻る</td><td>10.4億</td></tr>
+      <tr><td>EAC 標準</td><td><span class="formula">BAC ÷ CPI</span></td><td>今の効率が続く</td><td>11.0億</td></tr>
+      <tr><td>EAC 悲観</td><td><span class="formula">AC + (BAC − EV) ÷ (CPI × SPI)</span></td><td>遅れ挽回の突貫で割高</td><td>12.7億</td></tr>
+      <tr><td>VAC</td><td><span class="formula">BAC − EAC</span></td><td>完成時の予算差異</td><td>−1.0億（標準）</td></tr>
+      <tr><td>TCPI</td><td><span class="formula">(BAC − EV) ÷ (BAC − AC)</span></td><td>残工事に必要な効率</td><td>1.07</td></tr>
+      <tr><td>工期見込み</td><td><span class="formula">工期 ÷ SPI</span></td><td>単純計算。正式判断はクリティカルパス</td><td>15ヶ月（約3ヶ月遅れ）</td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout warn"><b>SPIの限界への対策：</b>金額ベースのSPIは工期末に必ず1.0へ近づくため、Phase 4で時間ベースのSPI(t)（Earned Schedule法）を追加し、工期見込みは工程網のクリティカルパス計算と並べて表示します。</div>
+
+  <h3>試算ツール</h3>
+  <p style="font-size:13.5px;color:var(--muted)">数値を変えると指標と判定が再計算されます（単位：億円・ヶ月）。初期値は原典資料の例題です。</p>
+  <div class="calc">
+    <div class="inputs">
+      <label><span>BAC<small>実行予算（完成時総予算）</small></span><input type="number" id="iBAC" step="0.1" value="10"></label>
+      <label><span>PV<small>計画出来高</small></span><input type="number" id="iPV" step="0.1" value="5.0"></label>
+      <label><span>EV<small>出来高（実績）</small></span><input type="number" id="iEV" step="0.1" value="4.0"></label>
+      <label><span>AC<small>実際原価（補正後）</small></span><input type="number" id="iAC" step="0.1" value="4.4"></label>
+      <label><span>工期<small>計画（ヶ月）</small></span><input type="number" id="iDur" step="1" value="12"></label>
+      <div class="btns"><button type="button" id="bReset">例題に戻す</button><button type="button" id="bGood">計画どおりの例</button></div>
+    </div>
+    <div>
+      <div class="out-grid">
+        <div class="out"><div class="l">CPI</div><div class="v" id="oCPI">—</div><div class="f">EV÷AC</div></div>
+        <div class="out"><div class="l">SPI</div><div class="v" id="oSPI">—</div><div class="f">EV÷PV</div></div>
+        <div class="out"><div class="l">TCPI</div><div class="v" id="oTCPI">—</div><div class="f">(BAC−EV)÷(BAC−AC)</div></div>
+        <div class="out"><div class="l">工期見込み</div><div class="v" id="oDur">—</div><div class="f">工期÷SPI</div></div>
+        <div class="out"><div class="l">CV</div><div class="v" id="oCV">—</div><div class="f">EV−AC</div></div>
+        <div class="out"><div class="l">SV</div><div class="v" id="oSV">—</div><div class="f">EV−PV</div></div>
+        <div class="out"><div class="l">EAC 標準</div><div class="v" id="oEAC">—</div><div class="f">BAC÷CPI</div></div>
+        <div class="out"><div class="l">VAC 標準</div><div class="v" id="oVAC">—</div><div class="f">BAC−EAC</div></div>
+      </div>
+      <div id="eacChart"></div>
+      <div class="verdict" id="oVerdict">—</div>
+    </div>
+  </div>
+</section>
+
+<!-- 06 -->
+<section id="s6">
+  <h2><span class="sn">06</span>出来高（EV）計上ルール</h2>
+  <p class="sub">全社で工種ごとに統一し、ルール自体を版管理する</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>ルール</th><th>計上の仕方</th><th>向いている作業</th><th>完了確定の証跡（例）</th><th>システム上の扱い</th></tr></thead>
+    <tbody>
+      <tr><td><b>0/100</b></td><td>完了時に100%</td><td>数日で終わる作業、検査で完了が確定する作業</td><td>検査記録、完了写真</td><td>部材の完了イベント1回で全額計上</td></tr>
+      <tr><td><b>50/50</b></td><td>着手で50%、完了で残り50%</td><td>1〜2週間程度の作業</td><td>着手・完了の日報記載</td><td>着手・完了の2イベントを要求</td></tr>
+      <tr><td><b>数量比率</b></td><td>完了数量 ÷ 全体数量</td><td>配筋・型枠・鉄骨建方など</td><td>数量報告、点群による出来形</td><td>部材単位の数量を集計。部分完了を許容</td></tr>
+      <tr><td><b>マイルストン</b></td><td>段階ごとの既定割合</td><td>設備・仕上げなど段階の多い作業</td><td>段階ごとのチェックリスト</td><td>工種マスタに段階と割合を定義</td></tr>
+    </tbody>
+  </table></div>
+  <h3>運用ルール（案）</h3>
+  <ul>
+    <li><b>ルールの割当は工種単位</b>とし、現場判断での変更は不可。例外は工事部門長の承認を記録して適用する。</li>
+    <li><b>完了確定は二者確認</b>（入力者と承認者を分ける）。承認待ちが一定日数を超えたら通知する。</li>
+    <li><b>ルール変更は版管理</b>し、過去の指標は「どの版のルールで計算したか」を保持する（遡及再計算は別扱い）。</li>
+    <li><b>BIMモデル更新で部材が分割・統合された場合</b>は、マスタ上で旧部材 → 新部材の対応を記録し、計上済みEVを引き継ぐ。</li>
+  </ul>
+</section>
+
+<!-- 07 -->
+<section id="s7">
+  <h2><span class="sn">07</span>原価（AC）の補正設計</h2>
+  <p class="sub">請求書待ちの1〜2ヶ月の空白を埋め、CPIの「見かけの改善」を防ぐ</p>
+  <div class="diagram">
+    <svg viewBox="0 0 760 170" role="img" aria-label="補正ACの構成">
+      <g font-size="12.5">
+        <rect x="10" y="40" width="250" height="56" rx="6" fill="var(--ac)" opacity=".9"/>
+        <text x="22" y="64" fill="#fff" font-weight="700">① 実績原価（計上済み）</text>
+        <text x="22" y="84" fill="#fff" font-size="11.5">請求書・支払確定ベース</text>
+        <rect x="262" y="40" width="190" height="56" rx="6" fill="var(--ac)" opacity=".6"/>
+        <text x="274" y="64" fill="#fff" font-weight="700">② コミット原価</text>
+        <text x="274" y="84" fill="#fff" font-size="11.5">発注確定×出来高相当分</text>
+        <rect x="454" y="40" width="140" height="56" rx="6" fill="var(--ac)" opacity=".35"/>
+        <text x="466" y="64" fill="var(--fg)" font-weight="700">③ 労務推定</text>
+        <text x="466" y="84" fill="var(--fg)" font-size="11.5">日報人工×標準単価</text>
+        <text x="604" y="74" fill="var(--fg)" font-weight="700" font-size="14">＝ 補正AC</text>
+        <text x="10" y="128" fill="var(--muted)" font-size="11.5">②③は「未請求の見込み計上」。請求書が届いた時点で①に置き換え、②③から同額を消し込む（二重計上の防止）。</text>
+        <text x="10" y="150" fill="var(--muted)" font-size="11.5">ダッシュボードでは①②③を色分けし、推定比率が高い期間は信頼度を低く表示する。</text>
+      </g>
+    </svg>
+  </div>
+  <div class="grid g3">
+    <div class="card"><h4>② コミット原価の扱い</h4><p>発注確定額の全額ではなく、その発注に紐づく部材の<b>出来高相当分</b>だけを見込み計上します。全額を入れるとACが過大になり、CPIが逆に悪く見えます。</p></div>
+    <div class="card"><h4>③ 労務推定の扱い</h4><p>日報の人工数 × 職種別の標準単価（マスタ）で推定。集計単位は<b>工種・協力会社単位</b>とし、個人単位では保持しません（<a href="#s12">12章</a>）。</p></div>
+    <div class="card"><h4>消し込みと差異</h4><p>請求確定時に推定額との差異を記録し、標準単価・按分ルールの見直しに使います。差異率は品質KPIとして監視します。</p></div>
+  </div>
+</section>
+
+<!-- 08 -->
+<section id="s8">
+  <h2><span class="sn">08</span>判定ルールとアラート</h2>
+  <p class="sub">数字が出る前に決めておき、システムに閾値マスタとして登録する</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>判定</th><th>条件（例）</th><th>誰が何をするか</th><th>システムの動作</th></tr></thead>
+    <tbody>
+      <tr><td><span class="pill ok">計画どおり</span></td><td>CPI・SPIとも0.95以上</td><td>月次報告のみ</td><td>月次レポートに集約</td></tr>
+      <tr><td><span class="pill warn">要注意</span></td><td>どちらかが0.95未満の状態が2週続く</td><td>現場所長が原因と対策を報告</td><td>所長へ通知、報告フォームを起票、期限管理</td></tr>
+      <tr><td><span class="pill bad">要対策</span></td><td>どちらかが0.90未満、または超過見込み（標準EAC）が予算の5%超</td><td>経営が対策を決め、計画（PV）を引き直す</td><td>経営会議の議題に自動登録、悲観シナリオと予備費案を添付、再ベースライン申請を起票</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li><b>閾値は工事規模・契約形態別に設定可能</b>とし、変更履歴と承認者を残します。</li>
+    <li><b>TCPIが1.10を超えた場合</b>は「現場努力だけでは届かない」補助シグナルとして要対策の議題に併記します（値は叩き台）。</li>
+    <li><b>データ鮮度が悪い場合</b>（完了確定の承認待ちが多い、推定ACの比率が高い）は判定に「参考値」フラグを付け、誤報で現場を疲弊させないようにします。</li>
+    <li>通知は Teams チャネルとメールを基本とし、同じ判定の再通知は週1回までに抑えます。</li>
+  </ul>
+</section>
+
+<!-- 09 -->
+<section id="s9">
+  <h2><span class="sn">09</span>データモデル・コード体系</h2>
+  <p class="sub">最も重い作業は「部材と予算をそろえる」こと。ここを先に固める</p>
+  <div class="diagram">
+    <svg viewBox="0 0 900 330" role="img" aria-label="主要エンティティの関係">
+      <g font-size="12">
+        <!-- center link -->
+        <rect x="350" y="120" width="200" height="74" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2"/>
+        <text x="450" y="146" text-anchor="middle" fill="var(--accent)" font-weight="700" font-size="13">要素コード対応</text>
+        <text x="450" y="166" text-anchor="middle" fill="var(--muted)">部材ID・活動ID・予算コード</text>
+        <text x="450" y="182" text-anchor="middle" fill="var(--muted)">按分率・有効期間</text>
+        <!-- left -->
+        <rect x="30" y="30" width="190" height="60" rx="8" fill="var(--panel)" stroke="var(--line)"/>
+        <text x="125" y="56" text-anchor="middle" fill="var(--fg)" font-weight="700">BIM部材</text>
+        <text x="125" y="75" text-anchor="middle" fill="var(--muted)">GUID・分類・数量</text>
+        <rect x="30" y="127" width="190" height="60" rx="8" fill="var(--panel)" stroke="var(--line)"/>
+        <text x="125" y="153" text-anchor="middle" fill="var(--fg)" font-weight="700">工程アクティビティ</text>
+        <text x="125" y="172" text-anchor="middle" fill="var(--muted)">開始・終了・先行関係</text>
+        <rect x="30" y="224" width="190" height="60" rx="8" fill="var(--panel)" stroke="var(--line)"/>
+        <text x="125" y="250" text-anchor="middle" fill="var(--fg)" font-weight="700">実行予算明細</text>
+        <text x="125" y="269" text-anchor="middle" fill="var(--muted)">工種・科目・金額</text>
+        <!-- right -->
+        <rect x="680" y="20" width="190" height="56" rx="8" fill="var(--panel)" stroke="var(--line)"/>
+        <text x="775" y="44" text-anchor="middle" fill="var(--fg)" font-weight="700">完了イベント</text>
+        <text x="775" y="62" text-anchor="middle" fill="var(--muted)">証跡・承認者・日時</text>
+        <rect x="680" y="90" width="190" height="56" rx="8" fill="var(--panel)" stroke="var(--line)"/>
+        <text x="775" y="114" text-anchor="middle" fill="var(--fg)" font-weight="700">原価トランザクション</text>
+        <text x="775" y="132" text-anchor="middle" fill="var(--muted)">実績・コミット・推定</text>
+        <rect x="680" y="160" width="190" height="56" rx="8" fill="var(--panel)" stroke="var(--line)"/>
+        <text x="775" y="184" text-anchor="middle" fill="var(--fg)" font-weight="700">ベースライン版</text>
+        <text x="775" y="202" text-anchor="middle" fill="var(--muted)">PV曲線・承認</text>
+        <rect x="680" y="230" width="190" height="56" rx="8" fill="var(--panel)" stroke="var(--line)"/>
+        <text x="775" y="254" text-anchor="middle" fill="var(--fg)" font-weight="700">指標スナップショット</text>
+        <text x="775" y="272" text-anchor="middle" fill="var(--muted)">日次・ルール版付き</text>
+        <rect x="390" y="250" width="120" height="50" rx="8" fill="var(--panel)" stroke="var(--line)"/>
+        <text x="450" y="272" text-anchor="middle" fill="var(--fg)" font-weight="700">EV計上ルール</text>
+        <text x="450" y="290" text-anchor="middle" fill="var(--muted)">工種・版</text>
+        <rect x="390" y="20" width="120" height="50" rx="8" fill="var(--panel)" stroke="var(--line)"/>
+        <text x="450" y="42" text-anchor="middle" fill="var(--fg)" font-weight="700">判定・対策</text>
+        <text x="450" y="60" text-anchor="middle" fill="var(--muted)">閾値・決定記録</text>
+        <g stroke="var(--muted)" stroke-width="1.3" fill="none">
+          <path d="M220,60 C290,60 300,135 350,140"/>
+          <path d="M220,157 L350,157"/>
+          <path d="M220,254 C290,254 300,180 350,175"/>
+          <path d="M550,140 C620,140 620,48 680,48"/>
+          <path d="M550,150 C620,150 620,118 680,118"/>
+          <path d="M550,165 C620,165 620,188 680,188"/>
+          <path d="M550,180 C620,180 620,258 680,258"/>
+          <path d="M450,194 L450,250"/>
+          <path d="M450,120 L450,70"/>
+        </g>
+      </g>
+    </svg>
+    <div class="cap">中核は中央の「要素コード対応」。BIM部材・工程・予算の三者を、按分率と有効期間付きで結ぶ。</div>
+  </div>
+  <h3>コード体系の設計方針</h3>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>論点</th><th>方針（案）</th><th>理由</th></tr></thead>
+    <tbody>
+      <tr><td>正とするマスタ</td><td>予算コード（工種・科目）は原価管理システムを正とし、本システムは参照のみ</td><td>会計・原価との整合を崩さないため</td></tr>
+      <tr><td>部材の識別子</td><td>IFC の GlobalId（GUID）を部材IDとし、CDEで管理される確定版モデルから取得</td><td>ISO 19650 の情報コンテナ管理（共有・公開状態）と整合させるため</td></tr>
+      <tr><td>1対多の扱い</td><td>1部材が複数予算に跨る場合、または1予算が複数部材に跨る場合は按分率で表現（合計100%を検証）</td><td>実務では1対1にならないことが多いため</td></tr>
+      <tr><td>部材に紐づかない予算</td><td>仮設・共通費・経費は「非部材予算」として時間按分または工程連動で配賦</td><td>BACの全額をEV計上対象に含めるため</td></tr>
+      <tr><td>紐づけ率の管理</td><td>予算金額ベースの紐づけ率をKPI化し、パイロットでは90%以上を移行条件とする（叩き台）</td><td>紐づかない予算が多いとEVが過小になるため</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- 10 -->
+<section id="s10">
+  <h2><span class="sn">10</span>システム構成</h2>
+  <p class="sub">既存システムは置き換えず、連携と計算・可視化の層を新設する</p>
+  <div class="diagram">
+    <svg viewBox="0 0 900 420" role="img" aria-label="システム構成図">
+      <g font-size="12">
+        <text x="12" y="22" fill="var(--muted)" font-weight="700" font-size="11.5">ソース層（既存）</text>
+        <g>
+          <rect x="12" y="32" width="138" height="54" rx="7" fill="var(--panel)" stroke="var(--line)"/><text x="81" y="55" text-anchor="middle" fill="var(--fg)" font-weight="700">CDE / BIM</text><text x="81" y="73" text-anchor="middle" fill="var(--muted)" font-size="11">IFC・BCF</text>
+          <rect x="160" y="32" width="138" height="54" rx="7" fill="var(--panel)" stroke="var(--line)"/><text x="229" y="55" text-anchor="middle" fill="var(--fg)" font-weight="700">工程管理</text><text x="229" y="73" text-anchor="middle" fill="var(--muted)" font-size="11">工程網・XML出力</text>
+          <rect x="308" y="32" width="138" height="54" rx="7" fill="var(--panel)" stroke="var(--line)"/><text x="377" y="55" text-anchor="middle" fill="var(--fg)" font-weight="700">原価管理</text><text x="377" y="73" text-anchor="middle" fill="var(--muted)" font-size="11">実行予算・実績</text>
+          <rect x="456" y="32" width="138" height="54" rx="7" fill="var(--panel)" stroke="var(--line)"/><text x="525" y="55" text-anchor="middle" fill="var(--fg)" font-weight="700">購買・発注</text><text x="525" y="73" text-anchor="middle" fill="var(--muted)" font-size="11">発注確定額</text>
+          <rect x="604" y="32" width="138" height="54" rx="7" fill="var(--panel)" stroke="var(--line)"/><text x="673" y="55" text-anchor="middle" fill="var(--fg)" font-weight="700">現場アプリ</text><text x="673" y="73" text-anchor="middle" fill="var(--muted)" font-size="11">日報・写真・検査</text>
+          <rect x="752" y="32" width="138" height="54" rx="7" fill="var(--panel)" stroke="var(--line)"/><text x="821" y="55" text-anchor="middle" fill="var(--fg)" font-weight="700">点群・計測</text><text x="821" y="73" text-anchor="middle" fill="var(--muted)" font-size="11">出来形（Phase 4）</text>
+        </g>
+        <text x="12" y="122" fill="var(--muted)" font-weight="700" font-size="11.5">連携層</text>
+        <rect x="12" y="130" width="878" height="46" rx="7" fill="var(--panel2)" stroke="var(--line)"/>
+        <text x="451" y="158" text-anchor="middle" fill="var(--fg)">取込ジョブ（API・ファイル連携・CSV）／ 形式変換 ／ データ品質チェック ／ 取込ログ</text>
+        <text x="12" y="210" fill="var(--muted)" font-weight="700" font-size="11.5">データ・計算層（新設）</text>
+        <rect x="12" y="218" width="280" height="80" rx="7" fill="var(--accent-soft)" stroke="var(--accent)"/>
+        <text x="152" y="244" text-anchor="middle" fill="var(--accent)" font-weight="700">統合データストア</text>
+        <text x="152" y="264" text-anchor="middle" fill="var(--muted)" font-size="11">RDB（例：PostgreSQL）</text>
+        <text x="152" y="282" text-anchor="middle" fill="var(--muted)" font-size="11">マスタ・トランザクション・履歴</text>
+        <rect x="306" y="218" width="290" height="80" rx="7" fill="var(--accent-soft)" stroke="var(--accent)"/>
+        <text x="451" y="244" text-anchor="middle" fill="var(--accent)" font-weight="700">計算エンジン</text>
+        <text x="451" y="264" text-anchor="middle" fill="var(--muted)" font-size="11">EV計上・AC補正・EVM・EAC・判定</text>
+        <text x="451" y="282" text-anchor="middle" fill="var(--muted)" font-size="11">日次バッチ＋承認時の即時再計算</text>
+        <rect x="610" y="218" width="280" height="80" rx="7" fill="var(--accent-soft)" stroke="var(--accent)"/>
+        <text x="750" y="244" text-anchor="middle" fill="var(--accent)" font-weight="700">ワークフロー・監査</text>
+        <text x="750" y="264" text-anchor="middle" fill="var(--muted)" font-size="11">承認・通知・対策記録</text>
+        <text x="750" y="282" text-anchor="middle" fill="var(--muted)" font-size="11">監査ログ・リネージ</text>
+        <text x="12" y="332" fill="var(--muted)" font-weight="700" font-size="11.5">提供層</text>
+        <rect x="12" y="340" width="210" height="54" rx="7" fill="var(--panel)" stroke="var(--line)"/><text x="117" y="363" text-anchor="middle" fill="var(--fg)" font-weight="700">Webアプリ</text><text x="117" y="381" text-anchor="middle" fill="var(--muted)" font-size="11">入力・承認・ダッシュボード</text>
+        <rect x="234" y="340" width="210" height="54" rx="7" fill="var(--panel)" stroke="var(--line)"/><text x="339" y="363" text-anchor="middle" fill="var(--fg)" font-weight="700">4Dビューア連携</text><text x="339" y="381" text-anchor="middle" fill="var(--muted)" font-size="11">部材の計上状況を色分け</text>
+        <rect x="456" y="340" width="210" height="54" rx="7" fill="var(--panel)" stroke="var(--line)"/><text x="561" y="363" text-anchor="middle" fill="var(--fg)" font-weight="700">Teams・メール通知</text><text x="561" y="381" text-anchor="middle" fill="var(--muted)" font-size="11">判定変化・承認依頼</text>
+        <rect x="678" y="340" width="212" height="54" rx="7" fill="var(--panel)" stroke="var(--line)"/><text x="784" y="363" text-anchor="middle" fill="var(--fg)" font-weight="700">BI・経営レポート</text><text x="784" y="381" text-anchor="middle" fill="var(--muted)" font-size="11">月次・経営会議資料</text>
+        <rect x="12" y="404" width="878" height="1" fill="var(--line)"/>
+        <g stroke="var(--muted)" stroke-width="1.2">
+          <line x1="451" y1="88" x2="451" y2="128"/><line x1="451" y1="178" x2="451" y2="216"/><line x1="451" y1="300" x2="451" y2="338"/>
+        </g>
+      </g>
+    </svg>
+    <div class="cap">認証は Entra ID（SSO・条件付きアクセス）を共通基盤とする。Phase 1 は連携層をファイル連携中心で始め、Phase 2 でAPI連携・自動化する。</div>
+  </div>
+  <h3>技術選定の方向性（叩き台）</h3>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>領域</th><th>Phase 1（パイロット）</th><th>Phase 2 以降</th><th>判断のポイント</th></tr></thead>
+    <tbody>
+      <tr><td>計算・API</td><td>Python（FastAPI）で計算エンジンとAPIを実装</td><td>同左を拡張。ジョブ管理を追加</td><td>計算ロジックの透明性・テスト容易性</td></tr>
+      <tr><td>データストア</td><td>PostgreSQL（スナップショットは日次パーティション）</td><td>集計用ビュー・DWH連携を追加</td><td>履歴保持と監査対応</td></tr>
+      <tr><td>画面</td><td>React によるWebアプリ（入力・承認・現場ダッシュボード）</td><td>経営向けはBIツールとの併用を検討</td><td>現場はスマホ・タブレットでの承認操作</td></tr>
+      <tr><td>BIM連携</td><td>CDEから確定版IFCを取得し、部材GUIDと分類のみ抽出</td><td>4Dビューアへ部材ごとの状態を返す</td><td>モデル全体の複製を持たない（必要属性のみ）</td></tr>
+      <tr><td>工程連携</td><td>工程表のXMLエクスポートを取込</td><td>APIまたは定期エクスポート</td><td>ベースライン版の識別子を必ず保持</td></tr>
+      <tr><td>原価・購買</td><td>CSV定期出力の取込</td><td>API連携（可能な範囲で）</td><td>締め処理との整合、二重計上防止</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- 11 -->
+<section id="s11">
+  <h2><span class="sn">11</span>非機能要件・統制</h2>
+  <p class="sub">財務報告にも関わる数字を扱う前提で設計する</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>区分</th><th>要件（案）</th></tr></thead>
+    <tbody>
+      <tr><td>更新頻度</td><td>日次バッチ（夜間）＋完了確定の承認時に当該現場を即時再計算</td></tr>
+      <tr><td>性能</td><td>現場ダッシュボード表示3秒以内、全社集計は夜間バッチ内で完了</td></tr>
+      <tr><td>可用性</td><td>業務時間帯の稼働を優先。夜間バッチ失敗時は前日値を「鮮度注意」付きで表示し、IT/DX部門へ通知</td></tr>
+      <tr><td>データ保持</td><td>日次スナップショットは工事完了後も一定期間保持（期間は文書管理規程に合わせて決定）</td></tr>
+      <tr><td>認証・権限</td><td>Entra ID によるSSO・多要素認証。現場／支店／全社のデータ範囲で権限を分離し、原価明細は原価管理・所長以上に限定</td></tr>
+      <tr><td>情報セキュリティ</td><td>ISO/IEC 27001 の管理策に沿って、アクセス制御・ログ取得・変更管理・委託先管理を運用に組み込む</td></tr>
+      <tr><td>情報管理</td><td>BIM情報の取得は ISO 19650 の情報コンテナ状態（共有・公開）に基づき、未確定モデルからは計上しない</td></tr>
+      <tr><td>監査証跡</td><td>完了確定・ルール変更・閾値変更・ベースライン変更・手修正は、誰が・いつ・何を・なぜ を必ず記録（改ざん不可の追記型ログ）</td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout warn"><b>会計・内部統制との関係：</b>工事の収益認識（進捗度の見積り）や工事損失引当金の判断は、見積総原価に依存します。本システムのEACは「管理会計上の見込み」として扱い、会計上の見積総原価とは経理部門の手続きで突合・承認する設計とします。EACを会計数値として直接使う場合は、J-SOX上の業務処理統制・IT全般統制の対象範囲に含めるかを、監査法人・内部監査と Phase 0 で確認します。</div>
+</section>
+
+<!-- 12 -->
+<section id="s12">
+  <h2><span class="sn">12</span>働き方・人権への配慮</h2>
+  <p class="sub">「挽回」を数字で迫る仕組みが、長時間労働や下請へのしわ寄せを生まないように</p>
+  <p>EVMは遅れと割高を可視化するため、運用を誤ると「突貫で取り戻せ」という圧力になり得ます。建設業には2024年4月から時間外労働の上限規制（原則月45時間・年360時間、特別条項でも年720時間・単月100時間未満・複数月平均80時間以内）が適用されており、挽回策が労働時間で吸収される設計は避けなければなりません。</p>
+  <div class="grid g2">
+    <div class="card"><span class="tag">H-1</span><h4>挽回策に労務負荷を併記する</h4><p>悲観シナリオ（突貫）や工期短縮策を経営会議に出す際は、必要人工・想定残業時間・休日作業の有無を必ず併記し、上限規制に抵触し得る案は判定画面上で警告します。</p></div>
+    <div class="card"><span class="tag">H-2</span><h4>労務データの目的外利用をしない</h4><p>労務日報は原価推定のために<b>工種・協力会社単位で集計</b>し、個人単位の生産性ランキングや人事評価には使いません。利用目的を就業規則・社内規程と利用者への説明で明示します。</p></div>
+    <div class="card"><span class="tag">H-3</span><h4>下請へのコスト転嫁を監視する</h4><p>CPI改善が協力会社への不当な減額・値引き要請で達成されていないかを確認します。建設業法上の不当に低い請負代金の禁止等に照らし、契約変更の記録と原価差異を突合する観点をレビュー項目に入れます。</p></div>
+    <div class="card"><span class="tag">H-4</span><h4>現場の入力負荷を増やさない</h4><p>完了確定は既存の日報・検査記録からの自動提案を基本とし、二重入力を禁止します。入力負荷（1日あたりの操作時間）をパイロットのKPIに含めます。</p></div>
+  </div>
+  <div class="callout ok"><b>運用ルールとして明記する一文（案）：</b>「本システムの指標は工事の計画と資源配分を見直すためのものであり、個人の評価や、労働時間・安全を犠牲にした挽回を求める根拠として用いない。」</div>
+</section>
+
+<!-- 13 -->
+<section id="s13">
+  <h2><span class="sn">13</span>導入ロードマップ</h2>
+  <p class="sub">各フェーズの終わりに移行判定（ゲート）を置く。期間は叩き台</p>
+  <div class="phase-list">
+    <div class="phase"><div class="when"><b>Phase 0</b>2026年11月〜2027年1月<br>約3ヶ月</div><div>
+      <h4>ルールとコード体系の整備</h4>
+      <ul><li>パイロット現場の選定（BIM運用中・工期1年前後の建築工事）</li><li>工種別EV計上ルールの制定と承認</li><li>部材 ↔ 予算コードの対応方針、非部材予算の配賦方針の決定</li><li>判定閾値・責任者の承認、会計・内部統制上の位置づけの確認</li><li>既存システムの出力項目・連携方式の調査</li></ul>
+      <div class="gate">ゲート：計上ルール・閾値が承認済み／パイロット現場の予算紐づけ方針が合意済み</div></div></div>
+    <div class="phase"><div class="when"><b>Phase 1</b>2027年2月〜6月<br>約5ヶ月</div><div>
+      <h4>パイロット（1現場・半自動）</h4>
+      <ul><li>コードマスタ・EV計上・EVM計算・現場ダッシュボードの最小構成を構築</li><li>原価・工程はファイル連携、完了確定は画面入力＋承認</li><li>既存の月次原価会議の数字と並行比較し、ずれの原因を分析</li><li>現場の入力負荷・誤報率を測定</li></ul>
+      <div class="gate">ゲート：予算紐づけ率90%以上／月次実績との差異が説明可能／現場の継続利用意向</div></div></div>
+    <div class="phase"><div class="when"><b>Phase 2</b>2027年7月〜12月<br>約6ヶ月</div><div>
+      <h4>自動連携と日次運用（3〜5現場）</h4>
+      <ul><li>原価・購買・工程のAPI／定期連携、AC補正（コミット原価・労務推定）の本稼働</li><li>判定・通知・対策記録・再ベースラインのワークフロー稼働</li><li>4Dビューアとの部材色分け連携</li><li>監査証跡・リネージ、運用手順書・障害対応手順の整備</li></ul>
+      <div class="gate">ゲート：日次更新の安定稼働／推定ACと確定ACの差異率が許容範囲内／内部監査レビュー完了</div></div></div>
+    <div class="phase"><div class="when"><b>Phase 3</b>2028年1月〜6月<br>約6ヶ月</div><div>
+      <h4>全社展開（BIM適用工事）</h4>
+      <ul><li>支店・経営ダッシュボード、経営会議資料の自動作成</li><li>展開研修、計上ルールの定着支援</li><li>BIM未適用工事向けの簡易モード（予算明細・工程単位でのEV計上）を検討</li></ul>
+      <div class="gate">ゲート：経営会議での正式指標化</div></div></div>
+    <div class="phase"><div class="when"><b>Phase 4</b>2028年下期〜</div><div>
+      <h4>予測の高度化</h4>
+      <ul><li>Earned Schedule（SPI(t)）の追加、クリティカルパスとの統合表示</li><li>点群・画像解析による出来形の自動判定補助</li><li>過去工事データを用いたEAC補正（統計・機械学習）の検証</li></ul></div></div>
+  </div>
+</section>
+
+<!-- 14 -->
+<section id="s14">
+  <h2><span class="sn">14</span>推進体制（RACI）</h2>
+  <p class="sub">R：実行／A：最終責任／C：相談／I：報告</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>タスク</th><th class="c">経営会議</th><th class="c">工事部門</th><th class="c">現場所長</th><th class="c">原価管理・経理</th><th class="c">BIM推進</th><th class="c">IT/DX部門</th><th class="c">内部監査</th></tr></thead>
+    <tbody>
+      <tr><td>構想承認・予算化</td><td class="c">A</td><td class="c">C</td><td class="c">I</td><td class="c">C</td><td class="c">C</td><td class="c">R</td><td class="c">I</td></tr>
+      <tr><td>EV計上ルール制定</td><td class="c">I</td><td class="c">A</td><td class="c">C</td><td class="c">C</td><td class="c">R</td><td class="c">C</td><td class="c">I</td></tr>
+      <tr><td>コード体系・紐づけ</td><td class="c">—</td><td class="c">C</td><td class="c">C</td><td class="c">A</td><td class="c">R</td><td class="c">R</td><td class="c">—</td></tr>
+      <tr><td>判定閾値の決定</td><td class="c">A</td><td class="c">R</td><td class="c">C</td><td class="c">C</td><td class="c">—</td><td class="c">I</td><td class="c">C</td></tr>
+      <tr><td>システム構築・運用</td><td class="c">I</td><td class="c">C</td><td class="c">C</td><td class="c">C</td><td class="c">C</td><td class="c">A/R</td><td class="c">I</td></tr>
+      <tr><td>完了確定・承認</td><td class="c">—</td><td class="c">I</td><td class="c">A</td><td class="c">—</td><td class="c">C</td><td class="c">—</td><td class="c">—</td></tr>
+      <tr><td>対策決定・再ベースライン</td><td class="c">A</td><td class="c">R</td><td class="c">R</td><td class="c">C</td><td class="c">C</td><td class="c">I</td><td class="c">I</td></tr>
+      <tr><td>統制評価</td><td class="c">I</td><td class="c">C</td><td class="c">—</td><td class="c">C</td><td class="c">—</td><td class="c">C</td><td class="c">A/R</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- 15 -->
+<section id="s15">
+  <h2><span class="sn">15</span>リスクと対策</h2>
+  <p class="sub">原典資料の「つまずきやすい4点」に、導入・運用上のリスクを加えた</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>リスク</th><th class="c">影響</th><th>対策</th></tr></thead>
+    <tbody>
+      <tr><td>ACの遅れでCPIが実態より良く見える</td><td class="c"><span class="pill bad">高</span></td><td>コミット原価の出来高相当分・労務推定でAC補正（<a href="#s7">7章</a>）、推定比率の表示</td></tr>
+      <tr><td>EV計上ルールが現場ごとにばらつく</td><td class="c"><span class="pill bad">高</span></td><td>工種単位の全社ルール、例外の承認記録、ルール版管理（<a href="#s6">6章</a>）</td></tr>
+      <tr><td>SPIが遅れを隠す（安い作業の先行・工期末の1.0収束）</td><td class="c"><span class="pill warn">中</span></td><td>クリティカルパスとの併記、Phase 4 でSPI(t)を導入</td></tr>
+      <tr><td>BIM部材と予算内訳が1対1にならない</td><td class="c"><span class="pill bad">高</span></td><td>按分率付きの対応マスタ、非部材予算の配賦ルール、紐づけ率KPI（<a href="#s9">9章</a>）</td></tr>
+      <tr><td>BIMモデルの更新遅れで完了確定できない</td><td class="c"><span class="pill warn">中</span></td><td>確定版モデルの更新サイクルを工程会議と同期、部材分割時の引継ぎ機能</td></tr>
+      <tr><td>現場の入力負荷増で形骸化する</td><td class="c"><span class="pill bad">高</span></td><td>既存日報からの自動提案、二重入力禁止、入力時間のKPI測定</td></tr>
+      <tr><td>誤報・過剰通知で信頼を失う</td><td class="c"><span class="pill warn">中</span></td><td>継続期間条件、鮮度フラグ、再通知の抑制</td></tr>
+      <tr><td>指標が挽回圧力・個人評価に転用される</td><td class="c"><span class="pill warn">中</span></td><td>利用目的の規程化、労務負荷の併記、個人単位データを持たない（<a href="#s12">12章</a>）</td></tr>
+      <tr><td>会計数値との混同</td><td class="c"><span class="pill warn">中</span></td><td>管理会計上の見込みと明記、経理での突合・承認手続き</td></tr>
+      <tr><td>既存システムの連携仕様が開示されない</td><td class="c"><span class="pill warn">中</span></td><td>Phase 0 でベンダーへ照会、当面はCSV連携で開始</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- 16 -->
+<section id="s16">
+  <h2><span class="sn">16</span>効果測定（KPI）</h2>
+  <p class="sub">パイロット開始前に現状値を測っておく</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>KPI</th><th>定義</th><th>目標の方向（叩き台）</th></tr></thead>
+    <tbody>
+      <tr><td>兆候検知のリードタイム</td><td>悪化が始まってから判定区分が変わるまでの日数</td><td>月次（約30日）→ 2週間以内</td></tr>
+      <tr><td>着地見込みの精度</td><td>工事途中のEAC（標準）と最終原価の乖離率</td><td>工期の半分時点で乖離を縮小（現状値を基準に設定）</td></tr>
+      <tr><td>予算紐づけ率</td><td>BACのうち部材・配賦ルールに紐づいた金額の割合</td><td>パイロット90%以上</td></tr>
+      <tr><td>推定AC差異率</td><td>推定AC（②③）と請求確定額の差異</td><td>工種別に許容幅を設定し、超過時に単価・按分を見直す</td></tr>
+      <tr><td>完了確定の滞留</td><td>承認待ち件数・平均滞留日数</td><td>平均3営業日以内</td></tr>
+      <tr><td>現場の入力負荷</td><td>1日あたりの入力・承認操作時間</td><td>現状の日報作成時間に対する増分を最小化</td></tr>
+      <tr><td>対策決定までの日数</td><td>要対策判定から経営の決定記録まで</td><td>次回経営会議まで（最長1ヶ月）</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- 17 -->
+<section id="s17">
+  <h2><span class="sn">17</span>決定事項と次の一歩</h2>
+  <p class="sub">Phase 0 の着手に必要な合意事項</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>#</th><th>決めること</th><th>決める人（案）</th><th>期限（案）</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>パイロット現場の選定（BIM運用状況・工期・所長の協力）</td><td>工事部門長</td><td>2026年11月</td></tr>
+      <tr><td>2</td><td>正とする予算コードのマスタと、連携方式の初期方針</td><td>原価管理・IT/DX部門</td><td>2026年11月</td></tr>
+      <tr><td>3</td><td>工種別EV計上ルールの承認</td><td>工事部門長</td><td>2026年12月</td></tr>
+      <tr><td>4</td><td>判定閾値と責任者の承認</td><td>経営会議</td><td>2027年1月</td></tr>
+      <tr><td>5</td><td>EACの会計上の位置づけ・統制範囲の確認</td><td>経理・内部監査</td><td>2027年1月</td></tr>
+      <tr><td>6</td><td>労務データの利用目的と範囲の規程化</td><td>人事・労務、法務</td><td>2027年1月</td></tr>
+      <tr><td>7</td><td>Phase 1 の体制・予算（概算はPhase 0の調査後に算定）</td><td>経営会議</td><td>2027年1月</td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout"><b>次の一歩（提案）：</b>原典資料のとおり「パイロット1現場で、コード体系とEVの計上ルールを決めて試行する」。システム構築より先に、ルールと紐づけの合意を作ることがPhase 1成功の前提です。</div>
+</section>
+
+<footer>5D EVM システム化構想書 v0.1｜2026-10-25｜数値例は説明用の架空工事</footer>
+</main>
+</div>
+<button class="menu-btn" id="menuBtn" type="button" aria-controls="toc">目次</button>
+
+<script>
+(function(){
+  // ---- Single-section view: menu click shows only that chapter
+  var links = Array.prototype.slice.call(document.querySelectorAll('nav.toc a'));
+  var sections = Array.prototype.slice.call(document.querySelectorAll('main section'));
+  var toc = document.getElementById('toc');
+  var mainEl = document.querySelector('main');
+  document.getElementById('menuBtn').addEventListener('click', function(){ toc.classList.toggle('open'); });
+
+  // breadcrumb + prev/next pager in each chapter
+  sections.forEach(function(sec, i){
+    var crumb = document.createElement('div');
+    crumb.className = 'crumb';
+    crumb.textContent = '5D EVM システム化構想書 ／ ' + (i+1) + ' / ' + sections.length + ' 章';
+    sec.insertBefore(crumb, sec.firstChild);
+    var pager = document.createElement('div');
+    pager.className = 'pager';
+    [[i-1,'prev','← 前の章'],[i+1,'next','次の章 →']].forEach(function(p){
+      var t = sections[p[0]]; if (!t) return;
+      var a = document.createElement('a');
+      a.href = '#' + t.id; a.className = p[1];
+      var sm = document.createElement('small'); sm.textContent = p[2];
+      var tt = document.createElement('span'); tt.textContent = t.querySelector('h2').textContent.replace(/^\s*\d+/, '').trim();
+      a.appendChild(sm); a.appendChild(tt); pager.appendChild(a);
+    });
+    sec.appendChild(pager);
+  });
+
+  function show(id){
+    var target = document.getElementById(id);
+    if (!target || target.tagName !== 'SECTION') { id = sections[0].id; target = sections[0]; }
+    sections.forEach(function(s){ s.classList.toggle('active', s === target); });
+    links.forEach(function(l){ l.classList.toggle('active', l.getAttribute('href') === '#' + id); });
+    document.body.className = document.body.className.replace(/\bon-s\d+\b/g, '').trim();
+    document.body.classList.add('on-' + id);
+    var h = target.querySelector('h2');
+    document.title = (h ? h.textContent.replace(/^\s*\d+/, '').trim() + '｜' : '') + '5D EVM システム化構想書';
+    toc.classList.remove('open');
+    window.scrollTo(0, 0);
+  }
+  document.addEventListener('click', function(e){
+    var a = e.target.closest && e.target.closest('a[href^="#s"]');
+    if (!a) return;
+    e.preventDefault();
+    var id = a.getAttribute('href').slice(1);
+    show(id);
+    // Sandboxed previews (about:srcdoc) forbid history changes; switching still works without it.
+    try { if (location.hash !== '#' + id) history.pushState(null, '', '#' + id); } catch (err) {}
+  });
+  window.addEventListener('popstate', function(){ show(location.hash.slice(1)); });
+  window.addEventListener('hashchange', function(){ show(location.hash.slice(1)); });
+  show(location.hash.slice(1));
+
+  // ---- EVM calculator
+  var $ = function(id){ return document.getElementById(id); };
+  var ids = ['iBAC','iPV','iEV','iAC','iDur'];
+  var preset = {ex:[10,5.0,4.0,4.4,12], good:[10,5.0,4.9,4.95,12]};
+  function setVals(v){ ids.forEach(function(id,i){ $(id).value = v[i]; }); calc(); }
+  function f(x,d){ return (isFinite(x) ? x.toFixed(d) : '—'); }
+  function sign(x,d){ return isFinite(x) ? ((x>0?'+':'') + x.toFixed(d)) : '—'; }
+
+  function calc(){
+    var BAC=+$('iBAC').value, PV=+$('iPV').value, EV=+$('iEV').value, AC=+$('iAC').value, D=+$('iDur').value;
+    var CPI = AC>0 ? EV/AC : NaN;
+    var SPI = PV>0 ? EV/PV : NaN;
+    var CV = EV-AC, SV = EV-PV;
+    var eacO = AC + (BAC-EV);
+    var eacS = CPI>0 ? BAC/CPI : NaN;
+    var eacP = (CPI>0 && SPI>0) ? AC + (BAC-EV)/(CPI*SPI) : NaN;
+    var VAC = BAC - eacS;
+    var TCPI = (BAC-AC)!==0 ? (BAC-EV)/(BAC-AC) : NaN;
+    var dur = SPI>0 ? D/SPI : NaN;
+
+    $('oCPI').textContent = f(CPI,2);
+    $('oSPI').textContent = f(SPI,2);
+    $('oTCPI').textContent = f(TCPI,2);
+    $('oDur').textContent = isFinite(dur) ? dur.toFixed(1)+'ヶ月' : '—';
+    $('oCV').textContent = sign(CV,1)+'億';
+    $('oSV').textContent = sign(SV,1)+'億';
+    $('oEAC').textContent = f(eacS,1)+'億';
+    $('oVAC').textContent = sign(VAC,1)+'億';
+    ['oCPI','oSPI'].forEach(function(id){
+      var v = +$(id).textContent; $(id).style.color = !isFinite(v)?'':(v<0.90?'var(--bad)':(v<0.95?'var(--warn)':'var(--ok)'));
+    });
+    $('oTCPI').style.color = TCPI>1.10 ? 'var(--bad)' : (TCPI>1.0 ? 'var(--warn)' : '');
+    $('oVAC').style.color = VAC<0 ? 'var(--bad)' : '';
+
+    // verdict (snapshot only; the 2-week persistence condition is evaluated by the system)
+    var over = BAC>0 ? (eacS-BAC)/BAC : NaN;
+    var vEl = $('oVerdict'), cls, title, body;
+    if (!isFinite(CPI) || !isFinite(SPI)){ cls='warn'; title='判定できません'; body='PV・ACに0より大きい値を入れてください。'; }
+    else if (CPI<0.90 || SPI<0.90 || over>0.05){
+      cls='bad'; title='要対策';
+      body='経営が対策を決め、計画（PV）を引き直す。超過見込み '+(over*100).toFixed(1)+'%（標準EAC）。悲観シナリオ '+f(eacP,1)+'億への備え（予備費・挽回策）と、挽回策の労務負荷をあわせて議論する。';
+    } else if (CPI<0.95 || SPI<0.95){
+      cls='warn'; title='要注意（この状態が2週続いた場合）';
+      body='現場所長が原因と対策を報告する。単発の低下は継続監視とし、2週連続で要注意に移行する。';
+    } else {
+      cls='ok'; title='計画どおり'; body='月次報告のみ。';
+    }
+    vEl.className = 'verdict '+cls;
+    vEl.innerHTML = '';
+    var b = document.createElement('b'); b.textContent = '判定：'+title;
+    var s = document.createElement('div'); s.style.marginTop='4px'; s.textContent = body;
+    vEl.appendChild(b); vEl.appendChild(s);
+
+    drawEAC(BAC, eacO, eacS, eacP);
+  }
+
+  function drawEAC(BAC, o, s, p){
+    var host = $('eacChart');
+    var vals = [o,s,p].filter(isFinite);
+    if (!vals.length || !(BAC>0)){ host.innerHTML=''; return; }
+    var max = Math.max(BAC, Math.max.apply(null, vals)) * 1.12;
+    var W=640, H=150, L=86, R=20, T=14, rowH=34;
+    var x = function(v){ return L + (W-L-R) * v / max; };
+    var NS='http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(NS,'svg');
+    svg.setAttribute('viewBox','0 0 '+W+' '+H); svg.setAttribute('width','100%');
+    svg.setAttribute('role','img'); svg.setAttribute('aria-label','着地見込みの幅');
+    function el(t,a,txt){ var e=document.createElementNS(NS,t); for (var k in a) e.setAttribute(k,a[k]); if(txt!=null) e.textContent=txt; svg.appendChild(e); return e; }
+    var rows = [['楽観',o,'var(--ok)'],['標準',s,'var(--warn)'],['悲観',p,'var(--bad)']];
+    rows.forEach(function(r,i){
+      var y = T + i*rowH;
+      el('text',{x:L-10,y:y+17,'text-anchor':'end','font-size':12.5,fill:'var(--fg)'},r[0]);
+      if (!isFinite(r[1])) return;
+      el('rect',{x:L,y:y+4,width:Math.max(0,x(r[1])-L),height:18,rx:4,fill:r[2],opacity:.85});
+      var over = r[1]-BAC;
+      el('text',{x:x(r[1])+6,y:y+17,'font-size':12,fill:'var(--fg)','font-family':'ui-monospace,monospace'},
+         r[1].toFixed(1)+'億（'+(over>=0?'超過 ':'余裕 ')+Math.abs(over).toFixed(1)+'）');
+    });
+    var bx = x(BAC);
+    el('line',{x1:bx,x2:bx,y1:T-4,y2:T+rowH*3,stroke:'var(--fg)','stroke-width':1.5,'stroke-dasharray':'4 3'});
+    el('text',{x:bx,y:T+rowH*3+16,'text-anchor':'middle','font-size':11.5,fill:'var(--muted)'},'予算（BAC）'+BAC.toFixed(1)+'億');
+    host.innerHTML=''; host.appendChild(svg);
+  }
+
+  ids.forEach(function(id){ $(id).addEventListener('input', calc); });
+  $('bReset').addEventListener('click', function(){ setVals(preset.ex); });
+  $('bGood').addEventListener('click', function(){ setVals(preset.good); });
+  calc();
+})();
+</script>
+</body>
+</html>
