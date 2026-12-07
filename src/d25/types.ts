@@ -12,7 +12,16 @@ export type ProgressState = 'pending' | 'approved' | 'rejected' | 'cancelled';
 export type Level = 'good' | 'warn' | 'bad';
 export type Certainty = '確定値' | '推定を含む' | '参考値';
 export type AuditType =
-  '取り込み' | 'AI確認' | '起票' | '承認' | '却下' | '対策' | 'ベースライン' | '再計算';
+  | '取り込み'
+  | 'AI確認'
+  | '起票'
+  | '承認'
+  | '却下'
+  | '対策'
+  | 'ベースライン'
+  | '再計算'
+  | '按分'
+  | '役割切替';
 export type Role = 'site-staff' | 'owner' | 'cost' | 'dx' | 'viewer';
 
 export interface WorkType {
@@ -30,6 +39,8 @@ export interface Section {
   sta: [number, number];
   qty: number;
   unit: Unit;
+  /** 施工区分単位のEV規則の上書き（REQ-F-12）。未指定なら工種の規則 */
+  evRule?: EvRule;
   ifcClass?: string;
   modelVer?: string;
 }

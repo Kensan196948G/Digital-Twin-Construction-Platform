@@ -39,6 +39,7 @@ const siteSchema = O({
       sta: z.tuple([z.number(), z.number()]).refine(([a, b]) => a <= b),
       qty: num,
       unit,
+      evRule: z.enum(['qty', 'zero100', 'fifty']).optional(),
     }),
   ),
   budget: O({
@@ -102,6 +103,8 @@ const siteSchema = O({
       type: z.enum([
         '取り込み',
         'AI確認',
+        '按分',
+        '役割切替',
         '起票',
         '承認',
         '却下',
