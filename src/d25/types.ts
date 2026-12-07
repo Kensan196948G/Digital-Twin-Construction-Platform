@@ -121,6 +121,17 @@ export interface AuditRecord {
   hash: string;
 }
 
+export interface Countermeasure {
+  id: string;
+  cause: string;
+  action: string;
+  owner: string;
+  /** YYYY-MM-DD */
+  due: string;
+  decision: string;
+  at: string;
+}
+
 export interface Site {
   schema: typeof SCHEMA_VERSION;
   site: {
@@ -140,5 +151,6 @@ export interface Site {
   progress: Progress[];
   costs: Cost[];
   snapshots: Snapshot[];
+  countermeasures?: Countermeasure[];
   audit: AuditRecord[];
 }

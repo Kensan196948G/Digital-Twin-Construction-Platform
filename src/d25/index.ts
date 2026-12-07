@@ -8,3 +8,4 @@ export * from './project';
 export * from './ingest';
 export * from './estimate';
 export * from './geometry';
+export * from './rebaseline';
