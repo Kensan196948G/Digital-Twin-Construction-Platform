@@ -44,7 +44,7 @@ pnpm secret:scan
 - 破壊的DB操作（DROP/TRUNCATE/大量DELETE）はテストDB（名前が `dtcp_test` で始まる）以外で行わない。
 - Seedの `--reset` は `ALLOW_DEMO_RESET=1` 必須。デモ行のみ削除する。
 - 秘密情報・接続文字列・パスワードをコード、コミット、PR、ログ、ドキュメントに書かない。`.env` はコミットしない。
-- 本番環境・本番DNS・custom domain・課金プラン変更は行わない。Previewのみ。
+- 本番環境・本番DNS・custom domain・課金プラン変更は、承認PR（ユーザーのY/N）を経たものだけ行う。例外として、D25 第1段階（通信なしの単一HTML）は承認PR #21 のY承認（2026-12-07）により、Worker `dtcp-d25` を `https://evm.mirai-dx-platform.com` で公開している（手順は `docs/deployment-d25.md`）。旧MVP（Hono・DB・認証）の本番化は対象外でPreviewのみ。
 - UIを変更する場合は `docs/design/README.md` の承認状態を確認し、実画面との差異を記録する。
 - コミットは Conventional Commits。mainへ直接pushしない。
 
