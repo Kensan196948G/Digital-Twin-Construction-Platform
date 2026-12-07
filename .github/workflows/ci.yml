@@ -1,5 +1,5 @@
 # GitHub Actions CI。必須チェック（Required Check）は、このワークフローの `verify` ジョブ。
-# 内容: format / lint / typecheck / unit / integration(PostgreSQL) / build / secret scan / pnpm audit(high)。
+# 内容: format / lint / typecheck / unit / integration(PostgreSQL) / build / build:d25 / secret scan / pnpm audit(high)。
 name: CI
 
 on:
@@ -68,6 +68,14 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      - name: Build Drawing-to-5D single HTML
+        env:
+          D25_BUILD_COMMIT: ${{ github.sha }}
+        run: |
+          pnpm build:d25
+          test -s dist/d25/drawing-to-5d.html
+          grep -q "d25-build-commit\" content=\"${GITHUB_SHA}\"" dist/d25/drawing-to-5d.html
 
       - name: Secret scan
         run: pnpm secret:scan
