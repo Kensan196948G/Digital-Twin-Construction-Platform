@@ -167,3 +167,13 @@ export interface AuditRow {
   detail: string;
   created_at: string;
 }
+
+export type AppRole = 'admin' | 'user';
+
+export interface AppUserRow {
+  email: string;
+  role: AppRole;
+  display_name: string;
+  is_active: number;
+  created_at: string;
+}

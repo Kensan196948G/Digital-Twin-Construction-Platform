@@ -196,6 +196,9 @@ export interface AuditEntryDto {
 export interface MeDto {
   authenticated: true;
   user: string;
+  email: string;
+  role: 'admin' | 'user';
+  authMode: 'password' | 'access';
   appEnv: string;
   demoMode: boolean;
 }

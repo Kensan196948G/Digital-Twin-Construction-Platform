@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { ElementListDto } from '../../shared/types';
 import { api } from '../api';
 import { useApiData } from '../hooks';
@@ -18,6 +19,7 @@ export function ElementsPage({ project }: { project: ProjectLite }) {
     () => api.elements(project.id),
     [project.id],
   );
+  const [page, setPage] = useState(0);
 
   const header = (
     <PageHeader
@@ -54,8 +56,13 @@ export function ElementsPage({ project }: { project: ProjectLite }) {
 
   if (!data) return <>{header}</>;
 
+  const pageSize = 8;
+  const pageCount = Math.max(1, Math.ceil(data.elements.length / pageSize));
+  const current = Math.min(page, pageCount - 1);
+  const visible = data.elements.slice(current * pageSize, current * pageSize + pageSize);
+
   return (
-    <>
+    <div className="page data-page">
       {header}
 
       <div className="grid-2" style={{ marginBottom: 16 }}>
@@ -97,7 +104,7 @@ export function ElementsPage({ project }: { project: ProjectLite }) {
             </tr>
           </thead>
           <tbody>
-            {data.elements.map((element) => (
+            {visible.map((element) => (
               <tr key={element.id}>
                 <td>
                   {element.name}
@@ -144,10 +151,28 @@ export function ElementsPage({ project }: { project: ProjectLite }) {
         </table>
       </div>
 
-      <div className="note" style={{ marginTop: 12 }}>
+      <div className="pager">
+        <span>
+          {current + 1} / {pageCount} ページ ・ {data.elements.length}件
+        </span>
+        <div className="btn-row">
+          <button type="button" disabled={current === 0} onClick={() => setPage(current - 1)}>
+            前へ
+          </button>
+          <button
+            type="button"
+            disabled={current >= pageCount - 1}
+            onClick={() => setPage(current + 1)}
+          >
+            次へ
+          </button>
+        </div>
+      </div>
+
+      <div className="note" style={{ marginTop: 2 }}>
         <Icon name="link" size={12} /> 按分率は予算項目ごとに合計100%であることを検証しています。
         部材が分割・統合された場合のEV引継ぎはBacklogです。
       </div>
-    </>
+    </div>
   );
 }

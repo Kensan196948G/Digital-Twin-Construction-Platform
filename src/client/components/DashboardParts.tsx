@@ -384,11 +384,13 @@ export function PendingList({
   items,
   busyId,
   onDecide,
+  canApprove = true,
   compact = false,
 }: {
   items: ProgressEventDto[];
   busyId: string | null;
   onDecide: (id: string, decision: 'approve' | 'reject') => void;
+  canApprove?: boolean;
   compact?: boolean;
 }) {
   if (items.length === 0) {
@@ -412,24 +414,28 @@ export function PendingList({
               {!compact && event.note ? ` ・ ${event.note}` : ''}
             </div>
           </div>
-          <div className="btn-row">
-            <button
-              type="button"
-              className="primary"
-              disabled={busyId === event.id}
-              onClick={() => onDecide(event.id, 'approve')}
-            >
-              {busyId === event.id ? <Spinner /> : null} 承認
-            </button>
-            <button
-              type="button"
-              className="danger"
-              disabled={busyId === event.id}
-              onClick={() => onDecide(event.id, 'reject')}
-            >
-              却下
-            </button>
-          </div>
+          {canApprove ? (
+            <div className="btn-row">
+              <button
+                type="button"
+                className="primary"
+                disabled={busyId === event.id}
+                onClick={() => onDecide(event.id, 'approve')}
+              >
+                {busyId === event.id ? <Spinner /> : null} 承認
+              </button>
+              <button
+                type="button"
+                className="danger"
+                disabled={busyId === event.id}
+                onClick={() => onDecide(event.id, 'reject')}
+              >
+                却下
+              </button>
+            </div>
+          ) : (
+            <span className="pill neutral">承認は管理者</span>
+          )}
         </div>
       ))}
     </div>

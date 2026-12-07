@@ -12,6 +12,7 @@
     "dev:web": "vite",
     "build": "pnpm run build:web && pnpm run build:worker",
     "build:web": "vite build",
+    "build:d25": "node scripts/build-d25-html.mjs",
     "build:worker": "esbuild src/server/worker.ts --bundle --format=esm --platform=neutral --target=es2022 --outfile=dist/worker.js --external:cloudflare:*",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

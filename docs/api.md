@@ -1,15 +1,47 @@
 # API
 
-ベースURL: ローカル `http://127.0.0.1:8787` / Preview `https://<worker>.<account>.workers.dev`
+ベースURL: ローカル `http://127.0.0.1:8787` / Staging `https://evm-stg.mirai-dx-platform.com`（Cloudflare Access）
 
-## 1. 認証
+## 1. 認証・認可
 
-- `POST /api/auth/login` に `{ "password": "..." }` を送ると、HttpOnly Cookie `dtcp_session` を返す。
-- 以降の `/api/*` は Cookie 必須。未認証は `401`。
-- `POST /api/auth/logout` で Cookie を削除。
-- `GET /api/me` で利用者・環境・デモモードを確認。
+### 認証モード
+
+| モード     | 用途               | 認証                                                                          |
+| ---------- | ------------------ | ----------------------------------------------------------------------------- |
+| `access`   | Staging / 本番初期 | Cloudflare Access。`Cf-Access-Authenticated-User-Email` を `app_users` と照合 |
+| `password` | ローカル           | 単一利用者パスワード（SHA-256ハッシュ + HMAC Cookie）                         |
+
+- `GET /api/auth/mode`（認証不要）: `{ "mode": "access" | "password", "appEnv": "..." }`
+- `access` モードでは `POST /api/auth/login` は **404**（パスワードログイン無効）。
+- `access` モードでヘッダが無い場合は `401 access_required`、未登録メールは `403 not_provisioned`。
+- `password` モードでは `POST /api/auth/login` に `{ "password": "..." }` を送ると HttpOnly Cookie を返す。失敗5回/5分で `429`。
 - 書き込み系で `Origin` が同一でない場合は `403 forbidden_origin`。
-- ログイン失敗が5回/5分を超えると `429 too_many_attempts`。
+- `GET /api/me` は `email` / `role` / `authMode` を返す。
+- `POST /api/auth/logout` は `access` モードで `{ "logoutUrl": "/cdn-cgi/access/logout" }` を返す（AccessセッションはCloudflare側で終了）。
+
+### ロール
+
+| 操作                                      | `user`（利用者） | `admin`（承認者・管理者） |
+| ----------------------------------------- | :--------------: | :-----------------------: |
+| ダッシュボード・部材・イベント閲覧        |        ✅        |            ✅             |
+| 完了確定の起票                            |        ✅        |            ✅             |
+| 承認 / 却下                               |      ❌ 403      |            ✅             |
+| 原価追加 / 対策 / 再ベースライン / 再計算 |      ❌ 403      |            ✅             |
+| 監査ログ / スナップショット / 基準月      |      ❌ 403      |            ✅             |
+| Seed                                      |      ❌ 403      |            ✅             |
+
+管理操作は `403 { "error": { "code": "forbidden" } }` を返す。UIも利用者ロールでは管理ナビと承認ボタンを表示しない。
+
+### 利用者アカウント
+
+`app_users` テーブル（Migration 002）で管理する。初期は2名のみ。
+
+| ロール  | 設定                          |
+| ------- | ----------------------------- |
+| `admin` | 環境変数/Secret `ADMIN_EMAIL` |
+| `user`  | 環境変数/Secret `USER_EMAIL`  |
+
+実メールアドレスはリポジトリに保存しない。
 
 ## 2. 共通エラー形式
 
@@ -26,6 +58,9 @@
 | `not_found`                      | 現場・部材・イベントが存在しない         |
 | `conflict`                       | 既に承認/却下済み                        |
 | `forbidden` / `forbidden_origin` | 権限・オリジン不一致                     |
+| `access_required`                | Accessヘッダが無い                       |
+| `not_provisioned`                | Accessは通ったが `app_users` に未登録    |
+| `access_mode`                    | accessモードでパスワードログインを試行   |
 | `config_error`                   | 認証設定が未完了（fail closed）          |
 | `internal_error`                 | 想定外。詳細はログのみ（秘密は返さない） |
 
@@ -226,4 +261,4 @@
 | VAC      | BAC − EAC標準                 |
 | TCPI     | (BAC − EV) ÷ (BAC − AC)       |
 
-詳細と判定ルールは [architecture.md](architecture.md)。
+詳細と判定ルールは [architecture.md](legacy-mvp/architecture.md)。

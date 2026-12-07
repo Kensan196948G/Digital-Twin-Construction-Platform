@@ -1656,3 +1656,911 @@ button:not(.primary) .spinner {
     scroll-behavior: auto !important;
   }
 }
+
+/* ============================================================
+   Fixed viewport shell / tabs / motion (2026-12-06 redesign)
+   - ページ全体はスクロールさせない
+   - 左サイドバー固定、右詳細はタブで切り替え
+   ============================================================ */
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  overflow: hidden;
+}
+
+.layout {
+  height: 100vh;
+  min-height: 0;
+  grid-template-columns: 236px minmax(0, 1fr);
+  overflow: hidden;
+}
+
+aside {
+  height: 100vh;
+  overflow: hidden;
+  position: static;
+  padding: 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+main.page-shell {
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
+  padding: 12px 18px 12px;
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+}
+
+main.page-shell > .topbar {
+  margin-bottom: 8px;
+  flex: 0 0 auto;
+}
+
+main.page-shell .topbar .sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 72vw;
+}
+
+main.page-shell h1 {
+  font-size: 19px;
+}
+
+.kicker {
+  font-size: 9.5px;
+}
+
+.brand {
+  padding: 0 6px 12px;
+}
+
+.brand-mark {
+  animation: brand-float 5s ease-in-out infinite;
+}
+
+.site-card {
+  padding: 9px 10px;
+  margin-bottom: 8px;
+}
+
+.site-card .v {
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.nav-label {
+  margin: 10px 8px 4px;
+  font-size: 9.5px;
+}
+
+nav a {
+  padding: 7px 9px !important;
+  border-radius: 8px;
+  transition:
+    background 0.18s ease,
+    transform 0.18s ease,
+    color 0.18s ease;
+}
+
+nav a .ico {
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+nav a:hover {
+  transform: translateX(2px);
+}
+
+nav a:hover .ico {
+  transform: translateY(-1px) rotate(-6deg) scale(1.08);
+}
+
+nav a.active .ico {
+  animation: icon-bob 2.4s ease-in-out infinite;
+}
+
+.session-card {
+  margin-top: auto;
+  padding: 8px 9px;
+}
+
+.side-note {
+  margin-top: 6px;
+  font-size: 9.5px;
+  padding: 7px 9px;
+}
+
+/* tabs */
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  flex: 0 0 auto;
+  overflow: hidden;
+}
+
+.tab-btn {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  position: relative;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.tab-btn:hover:not(.active) {
+  color: var(--fg);
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.tab-btn.active {
+  color: var(--fg);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(28, 36, 48, 0.08);
+  animation: tab-pop 0.24s ease both;
+}
+
+.tab-btn.active::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent), var(--ev));
+  animation: tab-line 0.3s ease both;
+}
+
+.tab-btn .tab-ico {
+  display: inline-flex;
+  color: var(--accent);
+}
+
+.tab-btn.active .tab-ico {
+  animation: icon-bob 1.8s ease-in-out infinite;
+}
+
+.tab-badge {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.tab-panel {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  animation: panel-in 0.28s ease both;
+}
+
+/* dashboard fixed panels */
+.dash-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+}
+
+.dash-summary .judgment {
+  margin-bottom: 0;
+  padding: 10px 14px;
+  flex: 0 0 auto;
+}
+
+.dash-summary .judgment ul {
+  margin-top: 4px;
+  font-size: 11.5px;
+}
+
+.dash-summary .kpis {
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.dash-summary .kpi {
+  padding: 8px 11px;
+}
+
+.dash-summary .kpi .v {
+  font-size: 21px;
+}
+
+.dash-summary .kpi .d {
+  font-size: 10.5px;
+}
+
+.dash-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+}
+
+.dash-main > .card {
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 11px 13px;
+}
+
+.dash-main .chart-card {
+  padding-bottom: 4px;
+}
+
+.chart-card {
+  min-height: 0;
+}
+
+.chart-card svg.chart {
+  height: 210px;
+  min-width: 0;
+}
+
+.chart-card .chart-legend {
+  padding: 0 4px 4px;
+  font-size: 10.5px;
+}
+
+.pending-card .section-head {
+  margin: 0 0 6px;
+}
+
+.pending-card .pending-list {
+  overflow: hidden;
+}
+
+.summary-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 0 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.summary-strip .pill {
+  font-family: var(--mono);
+}
+
+.panel-grid-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+}
+
+.panel-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.panel-chart {
+  margin-top: 8px;
+  flex: 0 0 auto;
+  padding: 10px 13px;
+}
+
+.panel-chart svg.chart {
+  height: 220px;
+  min-width: 0;
+}
+
+.panel-scroll-none {
+  overflow: hidden;
+}
+
+/* actions page: compact two-column forms + lower tabs */
+.actions-page .topbar .sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.actions-page .grid-2 {
+  flex: 0 0 auto;
+  gap: 10px;
+}
+
+.actions-page .card.pad {
+  padding: 12px 14px;
+}
+
+.actions-page .form-grid {
+  gap: 7px 10px;
+}
+
+.actions-page textarea {
+  height: 58px;
+  min-height: 58px;
+  padding: 7px 9px;
+}
+
+.actions-page input,
+.actions-page select {
+  padding: 6px 8px;
+}
+
+.actions-page .field label {
+  font-size: 10.5px;
+  margin-bottom: 2px;
+}
+
+.actions-page .help,
+.actions-page .note {
+  font-size: 10px;
+}
+
+.actions-page .table-scroll {
+  max-height: none;
+  overflow: visible;
+  border: 0;
+}
+
+.actions-page .baseline-table th,
+.actions-page .baseline-table td {
+  padding: 2px 6px;
+  font-size: 10.5px;
+}
+
+.actions-page .baseline-table input {
+  width: 88px;
+  padding: 3px 5px;
+  font-size: 10.5px;
+}
+
+.actions-page .baseline-summary {
+  font-size: 10.5px;
+  padding: 4px 0;
+}
+
+.actions-page .form-foot {
+  margin-top: 6px;
+}
+
+.actions-page .section-head {
+  margin: 4px 0;
+}
+
+.actions-page .judgment {
+  display: none;
+}
+
+.actions-lower {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.actions-lower .tab-panel {
+  overflow: hidden;
+}
+
+.actions-lower .cost-form .form-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.actions-lower .cost-form textarea {
+  height: 44px;
+  min-height: 44px;
+}
+
+/* progress page */
+.progress-page .grid-2 {
+  flex: 1;
+  min-height: 0;
+  gap: 10px;
+}
+
+.progress-page .card {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.progress-page textarea {
+  height: 54px;
+  min-height: 54px;
+}
+
+.progress-page .selected-element {
+  margin-top: 8px;
+  padding: 8px 10px;
+}
+
+.progress-page .form-grid {
+  gap: 7px 10px;
+}
+
+.progress-page .note {
+  font-size: 10px;
+}
+
+/* data pages */
+.data-page .grid-2 {
+  flex: 0 0 auto;
+  margin-bottom: 8px;
+}
+
+.data-page .card.table-card {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.data-page table {
+  min-width: 0;
+  font-size: 11.5px;
+}
+
+.data-page th,
+.data-page td {
+  padding: 5px 8px;
+}
+
+.data-page .progress-track {
+  width: 70px;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 0 0 auto;
+  padding: 5px 2px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.pager .btn-row {
+  display: flex;
+  gap: 4px;
+}
+
+.pager button {
+  padding: 3px 7px;
+  font-size: 10.5px;
+}
+
+/* animations */
+@keyframes brand-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes icon-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-1.5px);
+  }
+}
+
+@keyframes tab-pop {
+  from {
+    transform: translateY(1px) scale(0.985);
+  }
+  to {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes tab-line {
+  from {
+    transform: scaleX(0.2);
+    opacity: 0.3;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.kpi {
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.kpi:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-hover);
+  box-shadow: 0 4px 14px rgba(28, 36, 48, 0.08);
+}
+
+.judgment {
+  position: relative;
+  overflow: hidden;
+}
+
+.judgment::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.5) 38%,
+    transparent 55%
+  );
+  transform: translateX(-120%);
+  animation: sheen 6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes sheen {
+  0%,
+  55% {
+    transform: translateX(-120%);
+  }
+  75%,
+  100% {
+    transform: translateX(120%);
+  }
+}
+
+@media (max-height: 860px) {
+  .dash-summary .kpi .v {
+    font-size: 19px;
+  }
+  .chart-card svg.chart {
+    height: 180px;
+  }
+  .dash-main {
+    gap: 8px;
+  }
+  .judgment {
+    padding: 8px 12px !important;
+  }
+  .actions-page textarea {
+    height: 50px;
+    min-height: 50px;
+  }
+}
+
+@media (max-width: 1280px) {
+  .layout {
+    grid-template-columns: 214px minmax(0, 1fr);
+  }
+  .dash-summary .kpi .v {
+    font-size: 19px;
+  }
+  .tab-btn {
+    font-size: 10.5px;
+    padding: 5px 7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-mark,
+  nav a.active .ico,
+  .tab-btn.active .tab-ico,
+  .judgment::after,
+  .kpi,
+  .tab-panel,
+  .tab-btn.active {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* page wrapper for fixed pages */
+.page {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.page > .topbar {
+  flex: 0 0 auto;
+}
+
+/* actions: top forms + lower tabs */
+.actions-page .cost-section,
+.actions-page .history-section {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.actions-page.tab-cost .actions-grid,
+.actions-page.tab-history .actions-grid {
+  display: none;
+}
+
+.actions-page.tab-cost .cost-section,
+.actions-page.tab-history .history-section {
+  display: flex;
+}
+
+.actions-page .cost-section > .card,
+.actions-page .history-section > .card {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.actions-page .actions-grid {
+  flex: 0 0 auto;
+}
+
+/* progress: submit grid or history table */
+.progress-page .progress-grid {
+  flex: 1;
+  min-height: 0;
+}
+
+.progress-page .history-section {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.progress-page.tab-history .progress-grid {
+  display: none;
+}
+
+.progress-page.tab-history .history-section {
+  display: flex;
+}
+
+.progress-page .history-section .table-card {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.progress-page .history-section table {
+  min-width: 0;
+  font-size: 11.5px;
+}
+
+.progress-page .history-section th,
+.progress-page .history-section td {
+  padding: 5px 8px;
+}
+
+/* progress: shave a few px so the fixed panel never clips */
+.progress-page .topbar {
+  margin-bottom: 4px;
+}
+
+.progress-page .form-grid {
+  gap: 5px 10px;
+}
+
+.progress-page textarea {
+  height: 48px;
+  min-height: 48px;
+}
+
+.progress-page .selected-element {
+  margin-top: 6px;
+  padding: 6px 8px;
+}
+
+.progress-page .form-foot {
+  margin-top: 4px;
+}
+
+.progress-page .topbar .sub {
+  display: none;
+}
+
+.progress-page textarea {
+  height: 40px;
+  min-height: 40px;
+}
+
+.progress-page .form-grid {
+  gap: 4px 10px;
+}
+
+.progress-page .topbar {
+  margin-bottom: 2px;
+}
+
+main.page-shell > .page {
+  height: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.progress-page {
+  gap: 4px;
+}
+
+/* live status + extra micro motion */
+main.page-shell {
+  background:
+    radial-gradient(900px 420px at 100% 0%, rgba(31, 111, 235, 0.045), transparent 62%),
+    radial-gradient(700px 360px at 0% 100%, rgba(26, 127, 75, 0.04), transparent 60%);
+}
+
+.live-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: var(--muted);
+  width: fit-content;
+}
+
+.live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px var(--ok-soft);
+  animation: live-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes live-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(0.72);
+    opacity: 0.55;
+  }
+}
+
+.badge.demo::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn);
+  animation: live-pulse 2.2s ease-in-out infinite;
+}
+
+.kpi .v {
+  animation: value-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes value-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.data-page tbody tr {
+  animation: row-in 0.32s ease both;
+}
+
+.data-page tbody tr:nth-child(2) {
+  animation-delay: 0.03s;
+}
+.data-page tbody tr:nth-child(3) {
+  animation-delay: 0.06s;
+}
+.data-page tbody tr:nth-child(4) {
+  animation-delay: 0.09s;
+}
+.data-page tbody tr:nth-child(5) {
+  animation-delay: 0.12s;
+}
+.data-page tbody tr:nth-child(6) {
+  animation-delay: 0.15s;
+}
+.data-page tbody tr:nth-child(7) {
+  animation-delay: 0.18s;
+}
+.data-page tbody tr:nth-child(8) {
+  animation-delay: 0.21s;
+}
+
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateX(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+button svg {
+  transition: transform 0.2s ease;
+}
+
+button:hover:not(:disabled) svg {
+  transform: rotate(-4deg) scale(1.05);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot,
+  .badge.demo::before,
+  .kpi .v,
+  .data-page tbody tr {
+    animation: none !important;
+  }
+  button svg {
+    transition: none !important;
+  }
+}

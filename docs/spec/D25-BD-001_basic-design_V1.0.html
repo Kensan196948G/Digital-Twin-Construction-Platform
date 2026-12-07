@@ -1,0 +1,794 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drawing-to-5D</title>
+<style>
+:root{
+  --bg:#EAF3FB;--bg2:#DDEBF7;--s1:#F5FAFE;--s2:#FFFFFF;--s3:#E3EFF9;--ln:#D2E3F1;--ln2:#C3D8EA;
+  --tx:#12304A;--tx2:#34536D;--mu:#557087;--dim:#5E778C;
+  --pri:#2B78C5;--pri2:#174F86;--prid:#D6E8F7;--cy:#1F7DC0;--sky:#8EC3E6;
+  --amb:#C97A00;--amb2:#8F5500;--ambd:#FBE2BC;--vio:#6A4FC8;--vio2:#4E36A3;--viod:#ECE7FB;
+  --grn:#1F9D63;--grn2:#167A4C;--grnd:#D7F2E4;--red:#C2362A;--redd:#F6D5D0;--teal:#0F7F8F;--teal2:#0B5E6A;--teald:#DAF0F2;
+  --dc:var(--pri);--dc2:var(--pri2);--dcd:var(--prid);
+  --sh:0 1px 2px rgba(30,70,110,.06),0 4px 14px rgba(30,70,110,.06);
+  --sans:"Yu Gothic UI","Yu Gothic","Meiryo","Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;
+  --mono:ui-monospace,"Cascadia Mono",Consolas,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#BCD3E6}
+body{font-family:var(--sans);color:var(--tx);font-size:13px;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--dc);outline-offset:2px}
+.mono{font-family:var(--mono)}
+svg.i{width:18px;height:18px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+svg.i.sm{width:14px;height:14px}svg.i.xs{width:12px;height:12px}svg.i.lg{width:22px;height:22px}svg.i.xl{width:30px;height:30px}
+
+#stage{position:fixed;left:0;top:0;width:1600px;height:900px;transform-origin:0 0;display:grid;grid-template-columns:250px minmax(0,1fr) 344px;grid-template-rows:58px minmax(0,1fr);background:var(--bg);overflow:hidden}
+#stage::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(43,120,197,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(43,120,197,.045) 1px,transparent 1px);background-size:32px 32px;animation:gridmove 40s linear infinite;pointer-events:none}
+@keyframes gridmove{to{background-position:32px 32px}}
+
+/* ---------- side ---------- */
+#side{grid-row:1/3;position:relative;z-index:2;background:linear-gradient(180deg,#DDEBF7,#D6E6F4);border-right:1px solid var(--ln);display:flex;flex-direction:column;padding:12px 10px;gap:9px;min-height:0}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 4px 4px}
+.logo{width:40px;height:40px;border-radius:10px;background:var(--dc);color:#fff;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;flex:0 0 auto}
+.logo::after{content:"";position:absolute;inset:0;border:2px solid #fff;border-radius:10px;opacity:0;animation:ping 3.2s ease-out infinite}
+@keyframes ping{0%{opacity:.7;transform:scale(.55)}60%,100%{opacity:0;transform:scale(1.4)}}
+.brand b{font-size:14px;line-height:1.25;display:block}
+.brand small{font-size:10.5px;color:var(--mu);display:block;letter-spacing:.04em}
+.dmeta{display:flex;gap:5px;flex-wrap:wrap;padding:0 4px}
+.tag{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:5px;font-size:10.5px;font-weight:700;background:var(--s2);border:1px solid var(--ln2);color:var(--tx2);white-space:nowrap}
+.tag.dc{background:var(--dcd);border-color:transparent;color:var(--dc2)}
+.tag.amb{background:var(--ambd);border-color:transparent;color:var(--amb2)}
+.navlbl{font-size:10px;letter-spacing:.12em;color:var(--dim);padding:2px 8px 0;display:flex;justify-content:space-between}
+#nav{display:flex;flex-direction:column;gap:1px;min-height:0;overflow:hidden;flex:1 1 auto}
+.nv{position:relative;display:grid;grid-template-columns:22px 18px minmax(0,1fr);align-items:center;gap:7px;min-height:31px;padding:0 8px;border-radius:7px;border:0;background:transparent;color:var(--tx2);text-align:left;font-size:12.5px;transition:background .2s,color .2s}
+.nv .no{font-family:var(--mono);font-size:10.5px;color:var(--dim)}
+.nv span.t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nv:hover{background:rgba(255,255,255,.7);color:var(--tx)}
+.nv:hover .i{transform:translateX(2px) scale(1.1)}
+.nv .i{transition:transform .25s}
+.nv.on{background:var(--s2);color:var(--dc2);font-weight:700;box-shadow:var(--sh)}
+.nv.on .no{color:var(--dc)}
+.nv.on::before{content:"";position:absolute;left:-10px;top:7px;bottom:7px;width:3px;border-radius:0 3px 3px 0;background:var(--dc);animation:barIn .35s ease both}
+.nv.seen:not(.on) .no::after{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--grn);margin-left:3px;vertical-align:middle}
+@keyframes barIn{from{transform:scaleY(0)}}
+.ngrp{font-size:9.5px;color:var(--dim);letter-spacing:.1em;padding:5px 10px 1px}
+.sidefoot{display:flex;flex-direction:column;gap:7px}
+.prog{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:9px;background:var(--s1);border:1px solid var(--ln);font-size:11.5px;color:var(--tx2)}
+.prog .bar{flex:1}
+.kbd{font-family:var(--mono);font-size:10px;padding:1px 5px;border-radius:4px;border:1px solid var(--ln2);background:#fff;color:var(--tx2)}
+
+/* ---------- top ---------- */
+#top{grid-column:2/4;position:relative;z-index:2;display:flex;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid var(--ln);background:rgba(221,235,247,.92);backdrop-filter:blur(4px)}
+.crumb{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mu);min-width:0;white-space:nowrap}
+.crumb b{color:var(--tx);font-size:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:6px;border:1px solid var(--ln2);color:var(--tx2);font-size:11.5px;white-space:nowrap;background:rgba(255,255,255,.55)}
+.chip.demo{background:var(--ambd);border-color:var(--ambd);color:var(--amb2);font-weight:700}
+.tbtn{width:34px;height:34px;border-radius:7px;border:1px solid var(--ln2);background:var(--s2);color:var(--tx2);display:flex;align-items:center;justify-content:center;transition:all .2s;position:relative}
+.tbtn:hover{color:var(--dc);border-color:var(--dc);transform:translateY(-1px)}
+.tbtn.on{background:var(--dcd);border-color:var(--dc);color:var(--dc2)}
+.pgc{font-family:var(--mono);font-size:13px;font-weight:700;min-width:64px;text-align:center}
+.pgc small{color:var(--mu);font-weight:400}
+#autoRing{position:absolute;inset:-3px;width:40px;height:40px;transform:rotate(-90deg);pointer-events:none}
+#autoRing circle{fill:none;stroke:var(--dc);stroke-width:2.4;stroke-dasharray:113;stroke-dashoffset:113}
+
+/* ---------- main ---------- */
+#main{grid-column:2;grid-row:2;position:relative;z-index:1;min-width:0;min-height:0;overflow:hidden}
+.page{position:absolute;inset:0;padding:14px 18px 14px;display:none;flex-direction:column;gap:10px;min-height:0}
+.page.on{display:flex}
+.ph{display:flex;align-items:center;gap:12px}
+.ph .pic{width:44px;height:44px;border-radius:11px;background:var(--dc);color:#fff;display:flex;align-items:center;justify-content:center;flex:0 0 auto;box-shadow:0 6px 16px rgba(30,70,110,.18);animation:pop .6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes pop{0%{transform:scale(.4) rotate(-12deg);opacity:0}}
+.ph .k{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;color:var(--dc)}
+.ph h2{margin:1px 0 0;font-size:21px;line-height:1.25}
+.lead{margin:0;font-size:13px;color:var(--tx2);line-height:1.6;max-width:1060px}
+.pb{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.page.on .st{animation:rise .55s cubic-bezier(.2,.8,.2,1) both}
+.page.on .ph,.page.on .lead{animation:rise .45s cubic-bezier(.2,.8,.2,1) both}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}}
+
+.card{background:var(--s2);border:1px solid var(--ln);border-radius:12px;padding:12px 14px;min-width:0;min-height:0;position:relative;box-shadow:var(--sh)}
+.card.flat{box-shadow:none;background:var(--s1)}
+.card h3{margin:0 0 8px;font-size:13.5px;display:flex;align-items:center;gap:7px}
+.card h3 .i{color:var(--c,var(--dc))}
+.card h3 .r{margin-left:auto;font-weight:400;font-size:11px;color:var(--mu)}
+.card[data-dt]{cursor:pointer;transition:transform .2s,border-color .2s,box-shadow .2s}
+.card[data-dt]:hover{transform:translateY(-2px);border-color:var(--c,var(--dc));box-shadow:0 8px 22px rgba(30,70,110,.12)}
+.card.acc{border-top:3px solid var(--c,var(--dc))}
+.card p{margin:0;font-size:12px;line-height:1.6;color:var(--tx2)}
+.g{display:grid;gap:10px;min-height:0}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}.g5{grid-template-columns:repeat(5,minmax(0,1fr))}.g6{grid-template-columns:repeat(6,minmax(0,1fr))}
+.row{display:flex;gap:10px;min-height:0}
+.col{display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0}
+.fill{flex:1 1 0;min-height:0;min-width:0}
+.sub{font-size:11.5px;color:var(--mu)}
+.ico{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--c,var(--dc)) 14%,#fff);color:var(--c,var(--dc));flex:0 0 auto;transition:transform .3s}
+.card:hover .ico{transform:rotate(-8deg) scale(1.08)}
+.mini{display:flex;gap:10px;align-items:flex-start}
+.mini b{display:block;font-size:13px;margin-bottom:2px}
+.mini p{font-size:11.5px}
+ul.l{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--tx2);line-height:1.5}
+ul.l li{display:flex;gap:7px;align-items:flex-start}
+ul.l li>.i{color:var(--c,var(--dc));margin-top:2px}
+
+/* tables */
+table{border-collapse:collapse;width:100%;font-size:11.8px;table-layout:fixed}
+th{font-weight:700;color:var(--dim);text-align:left;padding:6px 8px;border-bottom:1.5px solid var(--ln2);font-size:11px;background:var(--s1);white-space:nowrap}
+td{padding:5px 8px;border-bottom:1px solid #E4EEF6;vertical-align:top;line-height:1.5;color:var(--tx2)}
+td b{color:var(--tx)}
+table.sm td{padding:4px 7px;font-size:11.3px;line-height:1.45}table.sm th{padding:5px 7px}
+tbody tr{transition:background .2s}
+tbody tr:hover{background:#EEF5FB}
+.page.on tbody tr{animation:rowIn .5s cubic-bezier(.2,.8,.2,1) both}
+@keyframes rowIn{from{opacity:0;transform:translateX(-10px)}}
+td.m,th.m{font-family:var(--mono)}
+td.c,th.c{text-align:center}td.r,th.r{text-align:right}
+.rid{font-family:var(--mono);font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:4px;background:var(--dcd);color:var(--dc2);white-space:nowrap}
+.rid.f{background:var(--prid);color:var(--pri2)}.rid.n{background:var(--teald);color:var(--teal2)}.rid.b{background:var(--teald);color:var(--teal2)}.rid.d{background:var(--viod);color:var(--vio2)}.rid.u{background:var(--ambd);color:var(--amb2)}
+.pri{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:4px;white-space:nowrap}
+.pri.m{background:var(--redd);color:var(--red)}.pri.s{background:var(--ambd);color:var(--amb2)}.pri.o{background:var(--s3);color:var(--tx2)}
+.ph1{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:4px;white-space:nowrap;background:var(--grnd);color:var(--grn2)}
+.ph2{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:4px;white-space:nowrap;background:var(--prid);color:var(--pri2)}
+.ph3{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:4px;white-space:nowrap;background:var(--viod);color:var(--vio2)}
+.k{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:10px;white-space:nowrap}
+.k.auto{background:var(--grnd);color:var(--grn2)}.k.ai{background:var(--ambd);color:var(--amb2)}.k.hum{background:var(--viod);color:var(--vio2)}.k.new{background:var(--redd);color:var(--red)}.k.fix{background:var(--teald);color:var(--teal2)}
+code{font-family:var(--mono);font-size:11px;background:var(--s3);padding:1px 5px;border-radius:4px;color:var(--pri2)}
+pre{margin:0;font-family:var(--mono);font-size:11px;line-height:1.55;background:#0F2A40;color:#D9E9F7;border-radius:10px;padding:10px 12px;overflow:hidden;white-space:pre;position:relative}
+pre .c{color:#7FA6C4}pre .s{color:#F7C97E}pre .k2{color:#8FD6F7}pre .n{color:#B5E8A5}
+pre::after{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,transparent,var(--sky),transparent);animation:scanx 3.5s linear infinite}
+@keyframes scanx{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+
+/* bars, kpis */
+.bar{height:7px;border-radius:4px;background:#D2E3F1;overflow:hidden}
+.bar>i{display:block;height:100%;border-radius:4px;width:0;background:var(--c,var(--dc));transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
+.kpi{display:flex;gap:10px;align-items:center}
+.kpi .v{font-family:var(--mono);font-size:24px;font-weight:700;line-height:1;color:var(--c,var(--dc))}
+.kpi .v small{font-size:11px;margin-left:2px}
+.kpi .l{font-size:11.5px;color:var(--mu);margin-top:3px}
+
+/* flow */
+.flow{display:flex;align-items:stretch;gap:0}
+.fs{flex:1 1 0;min-width:0;position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:5px;padding:10px 6px;border-radius:11px;background:var(--s2);border:1px solid var(--ln);box-shadow:var(--sh);transition:transform .25s,border-color .25s}
+.fs:hover{transform:translateY(-3px);border-color:var(--c,var(--dc))}
+.fs .fn{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--c,var(--dc)) 14%,#fff);color:var(--c,var(--dc));position:relative}
+.fs .fn::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--c,var(--dc));opacity:0;animation:ring 2.6s ease-out infinite;animation-delay:var(--rd,0s)}
+@keyframes ring{0%{opacity:.6;transform:scale(.8)}70%,100%{opacity:0;transform:scale(1.25)}}
+.fs b{font-size:12.5px}
+.fs small{font-size:10.8px;color:var(--mu);line-height:1.45}
+.fa{flex:0 0 26px;display:flex;align-items:center;justify-content:center;color:var(--dc)}
+.fa svg{animation:nudge 1.6s ease-in-out infinite}
+@keyframes nudge{50%{transform:translateX(4px)}}
+
+/* svg diagram helpers */
+.dg text{font-family:var(--sans)}
+.dg .mono{font-family:var(--mono)}
+.flowln{stroke-dasharray:6 6;animation:dash 1.2s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-12}}
+.dl{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.6s cubic-bezier(.4,0,.2,1) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.pulse{animation:pulse 2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes pulse{50%{transform:scale(1.18);opacity:.75}}
+.blink{animation:blink 1.4s ease-in-out infinite}
+@keyframes blink{50%{opacity:.35}}
+.spin{animation:spin 8s linear infinite;transform-box:fill-box;transform-origin:center}
+@keyframes spin{to{transform:rotate(360deg)}}
+.float{animation:float 4s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-5px)}}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--grn);display:inline-block;box-shadow:0 0 0 0 rgba(31,157,99,.5);animation:live 2s infinite}
+@keyframes live{70%{box-shadow:0 0 0 8px rgba(31,157,99,0)}100%{box-shadow:0 0 0 0 rgba(31,157,99,0)}}
+
+.call{display:flex;gap:9px;align-items:flex-start;padding:9px 12px;border-radius:9px;background:var(--s1);border:1px solid var(--ln);font-size:12px;color:var(--tx2);line-height:1.6}
+.call>.i{color:var(--c,var(--dc));margin-top:2px}
+.call.warn{background:#FFF7EA;border-color:var(--ambd)}.call.warn>.i{color:var(--amb)}
+.call.ng{background:#FFF3F1;border-color:var(--redd)}.call.ng>.i{color:var(--red)}
+.call.ok{background:#F2FBF6;border-color:#BFE6CF}.call.ok>.i{color:var(--grn)}
+.lane{border-radius:11px;border:1px solid var(--ln);background:var(--s2);padding:10px 12px;border-top:3px solid var(--c,var(--dc));box-shadow:var(--sh)}
+.lane .lh{display:flex;gap:8px;align-items:center;margin-bottom:7px}
+.lane .lh b{font-size:13px}
+.lane .lh small{display:block;font-size:10.5px;color:var(--mu)}
+.sw{width:12px;height:12px;border-radius:3px;display:inline-block;flex:0 0 auto;vertical-align:middle}
+.tl{display:flex;flex-direction:column;gap:0;position:relative}
+.tl .e{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;padding:4px 0;font-size:12px}
+.tl .e .d{width:22px;height:22px;border-radius:6px;display:flex;align-items:center;justify-content:center}
+
+/* ---------- right ---------- */
+#detail{grid-column:3;grid-row:2;position:relative;z-index:2;border-left:1px solid var(--ln);background:var(--s1);padding:12px;display:flex;flex-direction:column;gap:10px;min-height:0;overflow:hidden}
+.rcard{background:var(--s2);border:1px solid var(--ln);border-radius:12px;padding:11px 12px;box-shadow:var(--sh);min-height:0}
+.rcard h4{margin:0 0 7px;font-size:12.5px;display:flex;align-items:center;gap:7px}
+.rcard h4 .i{color:var(--dc)}
+.rcard h4 .r{margin-left:auto;font-weight:400;font-size:10.5px;color:var(--mu)}
+.dochd{display:flex;gap:10px;align-items:center}
+.ringw{position:relative;width:52px;height:52px;flex:0 0 auto}
+.ringw svg{width:52px;height:52px;transform:rotate(-90deg)}
+.ringw circle{fill:none;stroke-width:5}
+.ringw .trk{stroke:#D2E3F1}.ringw .val{stroke:var(--dc);stroke-linecap:round;stroke-dasharray:138;stroke-dashoffset:138;transition:stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1)}
+.ringw b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:12px}
+#pts{display:flex;flex-direction:column;gap:7px}
+#pts .pt{display:flex;gap:8px;font-size:12px;line-height:1.55;color:var(--tx2);animation:slide .45s cubic-bezier(.2,.8,.2,1) both}
+#pts .pt .n{width:20px;height:20px;border-radius:6px;background:var(--dcd);color:var(--dc2);font-family:var(--mono);font-size:10.5px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:0 0 auto;margin-top:1px}
+@keyframes slide{from{opacity:0;transform:translateX(18px)}}
+#dtl{display:none;flex-direction:column;gap:7px;animation:slide .4s cubic-bezier(.2,.8,.2,1) both}
+#dtl.on{display:flex}
+#dtl b{font-size:14px}
+#dtl p{margin:0;font-size:12px;line-height:1.65;color:var(--tx2)}
+.steps7{display:flex;flex-direction:column;gap:3px}
+.s7{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:7px;height:24px;padding:0 6px;border-radius:6px;font-size:11.5px;color:var(--dim);transition:all .35s}
+.s7 .n{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--s3);font-family:var(--mono);font-size:10px;font-weight:700}
+.s7.on{background:var(--dcd);color:var(--tx);font-weight:700}
+.s7.on .n{background:var(--dc);color:#fff;animation:pop .5s both}
+.trace{display:flex;flex-direction:column;gap:4px}
+.trace a{display:grid;grid-template-columns:58px minmax(0,1fr) 14px;gap:6px;align-items:center;text-decoration:none;font-size:11.5px;padding:4px 6px;border-radius:6px;color:var(--tx2);transition:background .2s}
+.trace a:hover{background:var(--s3);color:var(--tx)}
+.trace a .rid{text-align:center}
+.docset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.docset a{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:7px;border:1px solid var(--ln);background:var(--s1);text-decoration:none;font-size:11px;color:var(--tx2);transition:all .2s;min-width:0}
+.docset a span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.docset a:hover{border-color:var(--dc);transform:translateY(-1px)}
+.docset a.on{background:var(--dcd);border-color:var(--dc);color:var(--dc2);font-weight:700}
+
+#toast{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:50;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.tst{display:flex;align-items:center;gap:9px;padding:9px 14px;border-radius:9px;background:#fff;border:1px solid var(--ln2);box-shadow:0 10px 30px rgba(30,70,110,.18);font-size:12.5px;animation:tin .35s cubic-bezier(.2,.8,.2,1) both}
+.tst.out{animation:tout .3s ease forwards}
+@keyframes tin{from{opacity:0;transform:translateY(12px)}}@keyframes tout{to{opacity:0;transform:translateY(8px)}}
+
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}.dl{stroke-dashoffset:0}}
+@media print{
+  html,body{overflow:visible;height:auto;background:#fff}
+  #stage{position:static;transform:none!important;width:auto!important;height:auto!important;display:block}
+  #stage::before,#side,#top,#detail,#toast{display:none!important}
+  #main{overflow:visible}
+  .page{position:relative;display:flex!important;width:1080px;height:760px;page-break-after:always;break-after:page}
+  .page .st,.page tbody tr{animation:none!important}
+  @page{size:A4 landscape;margin:8mm}
+}
+@keyframes pvup{from{transform:scaleY(0)}}
+/* wireframe helpers (UI設計書) */
+.wfr{position:relative;border:1px solid var(--ln2);border-radius:10px;background:#F3F9FE;overflow:hidden}
+.wb{position:absolute;border-radius:6px;background:#fff;border:1px solid #C3D8EA;display:flex;align-items:center;justify-content:center;font-size:10.5px;color:var(--tx2);text-align:center;padding:2px 4px;line-height:1.3;transition:all .25s}
+.wb:hover{border-color:var(--dc);box-shadow:0 0 0 3px color-mix(in srgb,var(--dc) 18%,transparent);z-index:3}
+.wb.h{background:#DDEBF7}.wb.a{background:var(--dcd);border-color:var(--dc);color:var(--dc2);font-weight:700}
+.wb.r{background:#FFF3F1;border-color:var(--redd);color:var(--red)}.wb.g{background:#F2FBF6;border-color:#BFE6CF;color:var(--grn2)}.wb.d{background:transparent;border-style:dashed}
+.wb.dk{background:#12304A;color:#D9E9F7;border-color:#12304A}
+.wb .cn{position:absolute;left:-6px;top:-6px;width:18px;height:18px;border-radius:50%;background:var(--dc);color:#fff;font-size:10px;font-weight:700;font-family:var(--mono);display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px #fff;animation:pop .5s both}
+.leg{display:flex;flex-direction:column;gap:5px}
+.leg div{display:grid;grid-template-columns:20px minmax(0,1fr);gap:7px;font-size:11.5px;color:var(--tx2);line-height:1.45}
+.leg .cn{width:18px;height:18px;border-radius:50%;background:var(--dc);color:#fff;font-size:10px;font-weight:700;font-family:var(--mono);display:flex;align-items:center;justify-content:center;margin-top:1px}
+.swc{display:flex;flex-direction:column;gap:4px;align-items:flex-start;font-size:11px}
+.swc i{display:block;width:100%;height:34px;border-radius:8px;border:1px solid rgba(0,0,0,.06)}
+.icg{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
+.icg div{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border-radius:9px;background:var(--s1);border:1px solid var(--ln);font-size:10.5px;color:var(--tx2);text-align:center;transition:transform .25s,border-color .25s}
+.icg div:hover{transform:translateY(-3px) scale(1.04);border-color:var(--dc);color:var(--dc2)}
+.icg div svg{color:var(--dc)}
+.demo-btn{height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--ln2);background:#fff;font-size:12.5px;display:inline-flex;align-items:center;gap:7px;transition:all .2s}
+.demo-btn:hover{transform:translateY(-1px)}
+.demo-btn.pri{background:#2B78C5;border-color:#2B78C5;color:#fff;font-weight:700}
+.demo-btn.ng{background:transparent;border-color:#F6D5D0;color:#C2362A}
+
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
+<symbol id="i-checkc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.5"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+<symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-2.5z"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+<symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/></symbol>
+<symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 4v16M16 4v16"/></symbol>
+<symbol id="i-prev" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+<symbol id="i-next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+<symbol id="i-ruler" viewBox="0 0 24 24"><path d="M3 17 17 3l4 4L7 21z"/><path d="m7 13 2 2M10 10l2 2M13 7l2 2"/></symbol>
+<symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+<symbol id="i-cursor" viewBox="0 0 24 24"><path d="m5 3 14 8-6 2-2 6z"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+<symbol id="i-coins" viewBox="0 0 24 24"><ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v5c0 1.7 2.7 3 6 3s6-1.3 6-3V7"/><path d="M9 15v2c0 1.7 2.7 3 6 3s6-1.3 6-3v-5c0-1.7-2.7-3-6-3"/></symbol>
+<symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h6"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m7 15 4-5 3 3 5-7"/></symbol>
+<symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 18 4-6"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 13.5a6.5 6.5 0 0 1 3.5 6.5"/></symbol>
+<symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+<symbol id="i-hammer" viewBox="0 0 24 24"><path d="m14 6 4 4M3 21l9-9M12 4l3-1 6 6-1 3-3-1-5-5z"/></symbol>
+<symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-calc" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15v3M8 18h4"/></symbol>
+<symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10M18 11c0 4-6 3-11 6"/></symbol>
+<symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
+<symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></symbol>
+<symbol id="i-water" viewBox="0 0 24 24"><path d="M2 8c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 13c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 18c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/></symbol>
+<symbol id="i-road" viewBox="0 0 24 24"><path d="M8 3 4 21M16 3l4 18M12 4v3M12 10v3M12 16v4"/></symbol>
+<symbol id="i-mountain" viewBox="0 0 24 24"><path d="M2 20 9 8l4 6 3-4 6 10z"/></symbol>
+<symbol id="i-anchor" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><path d="M12 7v14M5 12H3a9 9 0 0 0 18 0h-2M8 11h8"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+<symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></symbol>
+<symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/></symbol>
+<symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+<symbol id="i-code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></symbol>
+<symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-1 .2"/><path d="M20 4v14h-7"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="M3 6 9 3l6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></symbol>
+<symbol id="i-layout" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12"/></symbol>
+<symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/></symbol>
+<symbol id="i-type" viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></symbol>
+<symbol id="i-move" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14M8 8l-3 4 3 4M16 8l3 4-3 4"/></symbol>
+<symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+<symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+<symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9M10 13h4"/></symbol>
+<symbol id="i-hash" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14M10 3 8 21M16 3l-2 18"/></symbol>
+<symbol id="i-box" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></symbol>
+<symbol id="i-scale" viewBox="0 0 24 24"><path d="M12 3v18M5 21h14M6 7h12M6 7l-3 7a3 3 0 0 0 6 0zM18 7l-3 7a3 3 0 0 0 6 0z"/></symbol>
+<symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></symbol>
+<symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
+<symbol id="i-offline" viewBox="0 0 24 24"><path d="M2 8.5a16 16 0 0 1 5-2.8M22 8.5A16 16 0 0 0 11 4.2M5 12a11 11 0 0 1 4-2.2M19 12a11 11 0 0 0-3-1.8M8.5 15.5a5 5 0 0 1 7 0M12 20h.01M3 3l18 18"/></symbol>
+<symbol id="i-print" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M6 14h12v7H6z"/></symbol>
+<symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 3l9 8M5 9.5V21h14V9.5"/></symbol>
+<symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V3h9l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.3"/></symbol>
+<symbol id="i-split" viewBox="0 0 24 24"><path d="M12 3v6M12 9 5 16v5M12 9l7 7v5"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+<symbol id="i-test" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L4 19a2 2 0 0 0 2 3h12a2 2 0 0 0 2-3l-6-10V3"/><path d="M7 15h10"/></symbol>
+<symbol id="i-bug" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="13" rx="5"/><path d="M9 7a3 3 0 0 1 6 0M3 12h4M17 12h4M4 7l3 2M20 7l-3 2M4 19l3-2M20 19l-3-2"/></symbol>
+<symbol id="i-state" viewBox="0 0 24 24"><circle cx="5" cy="12" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="19" cy="18" r="3"/><path d="M8 11l8-4M8 13l8 4"/></symbol>
+<symbol id="i-msg" viewBox="0 0 24 24"><path d="M4 4h16v12H8l-4 4z"/><path d="M8 9h8M8 12h5"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></symbol>
+<symbol id="i-access" viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="1.8"/><path d="M5 8h14M12 8v6M12 14l-3 7M12 14l3 7"/></symbol>
+<symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></symbol>
+<symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></symbol>
+</svg>
+
+<div id="stage">
+<aside id="side">
+  <div class="brand"><div class="logo"><svg class="i lg"><use id="logoIc" href="#i-target"/></svg></div><div style="min-width:0"><small>DRAWING-TO-5D（仮称）</small><b id="docName"></b><small id="docSub"></small></div></div>
+  <div class="dmeta"><span class="tag dc" id="docVer"></span><span class="tag amb">WG検討用（案）</span><span class="tag">2026-12-07</span></div>
+  <div class="navlbl"><span>CONTENTS</span><span id="navCnt"></span></div>
+  <nav id="nav" aria-label="章"></nav>
+  <div class="sidefoot">
+    <div class="prog"><svg class="i sm" style="color:var(--dc)"><use href="#i-book"/></svg><span id="progTxt" class="mono"></span><div class="bar"><i id="progBar" style="width:0"></i></div></div>
+    <div class="prog" style="justify-content:space-between"><span style="display:flex;align-items:center;gap:6px"><span class="dot"></span>オフライン · 単一ファイル</span><span><span class="kbd">←</span> <span class="kbd">→</span></span></div>
+  </div>
+</aside>
+<header id="top">
+  <div class="crumb"><span>Drawing-to-5D</span><svg class="i xs"><use href="#i-next"/></svg><span id="crDoc"></span><svg class="i xs"><use href="#i-next"/></svg><b id="crCh"></b></div>
+  <div style="margin-left:auto;display:flex;align-items:center;gap:8px">
+    <span class="chip demo">数値・図面は架空例</span>
+    <span class="chip"><svg class="i sm"><use href="#i-offline"/></svg>通信なし</span>
+    <button class="tbtn" id="bPrev" aria-label="前の章"><svg class="i sm"><use href="#i-prev"/></svg></button>
+    <span class="pgc" id="pgc"></span>
+    <button class="tbtn" id="bNext" aria-label="次の章"><svg class="i sm"><use href="#i-next"/></svg></button>
+    <button class="tbtn" id="bAuto" aria-label="自動めくり"><svg class="i sm"><use id="autoIc" href="#i-play"/></svg><svg id="autoRing" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18"/></svg></button>
+    <button class="tbtn" id="bPrint" aria-label="印刷（全章）"><svg class="i sm"><use href="#i-print"/></svg></button>
+  </div>
+</header>
+<main id="main"><div id="toast" aria-live="polite"></div></main>
+<aside id="detail" aria-label="詳細">
+  <div class="rcard"><div class="dochd"><div class="ringw"><svg viewBox="0 0 52 52"><circle class="trk" cx="26" cy="26" r="22"/><circle class="val" id="rRing" cx="26" cy="26" r="22"/></svg><b id="rPct">0%</b></div><div style="min-width:0;line-height:1.45"><b id="rDoc" style="font-size:13.5px"></b><div class="sub mono" id="rId"></div><div class="sub" id="rCh"></div></div></div></div>
+  <div class="rcard" style="flex:1 1 auto;display:flex;flex-direction:column">
+    <h4 id="rHd"><svg class="i sm"><use href="#i-star"/></svg><span id="rHdT">この章の要点</span><button id="rBack" class="tag" style="margin-left:auto;display:none;cursor:pointer">要点に戻る</button></h4>
+    <div id="pts"></div>
+    <div id="dtl"><b id="dtlT"></b><p id="dtlD"></p></div>
+    <div class="sub" id="rHint" style="margin-top:auto;padding-top:8px;display:flex;gap:6px;align-items:center"><svg class="i xs"><use href="#i-cursor"/></svg>カードや項目をクリックすると、ここに詳細を表示します</div>
+  </div>
+  <div class="rcard"><h4><svg class="i sm"><use href="#i-compass"/></svg>流れの中の位置<span class="r">7ステップ</span></h4><div class="steps7" id="steps7"></div></div>
+  <div class="rcard"><h4><svg class="i sm"><use href="#i-link"/></svg>関連する記述<span class="r">他の3部へ</span></h4><div class="trace" id="trace"></div></div>
+  <div class="rcard"><h4><svg class="i sm"><use href="#i-book"/></svg>文書セット<span class="r">4部</span></h4><div class="docset" id="docset"></div></div>
+</aside>
+</div>
+
+<script>
+/* ===== 共通ヘルパー（4文書共通） ===== */
+var $ = function (s, r) { return (r || document).querySelector(s); };
+var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+var ic = function (id, cls) { return '<svg class="i ' + (cls == null ? 'sm' : cls) + '"><use href="#i-' + id + '"/></svg>'; };
+var RM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+var DOCS = {
+  req: { file: 'Drawing-to-5D_要件定義書_V1.0.html', s: '要件', n: '要件定義書', icon: 'target', c: ['#2B78C5', '#174F86', '#D6E8F7'], cls: 'f' },
+  bd: { file: 'Drawing-to-5D_基本設計書_V1.0.html', s: '基本', n: '基本設計書', icon: 'layers', c: ['#0F7F8F', '#0B5E6A', '#DAF0F2'], cls: 'b' },
+  dd: { file: 'Drawing-to-5D_詳細設計仕様書_V1.0.html', s: '詳細', n: '詳細設計仕様書', icon: 'code', c: ['#6A4FC8', '#4E36A3', '#ECE7FB'], cls: 'd' },
+  ui: { file: 'Drawing-to-5D_UI設計書_V1.0.html', s: 'UI', n: 'UI設計書', icon: 'palette', c: ['#C97A00', '#8F5500', '#FBE2BC'], cls: 'u' }
+};
+var STEPS7 = [['取り込み', 'upload', '自動'], ['AIの下ごしらえ', 'spark', 'AI'], ['3D・施工区分', 'cube', '自動'], ['担当者の確認', 'user', '担当者'], ['4D化', 'cal', '自動'], ['5D化（基準線）', 'coins', '承認'], ['毎日読む（運用）', 'gauge', '二者確認']];
+var H = {
+  // card: {t,i,c,r,body,x:[title,detail],cls,st}
+  card: function (o) {
+    var dt = o.x ? ' data-dt="' + esc(o.x[0]) + '" data-dd="' + esc(o.x[1]) + '"' : '';
+    return '<div class="card st ' + (o.cls || '') + '" style="' + (o.c ? '--c:' + o.c + ';' : '') + (o.st || '') + '"' + dt + '>' + (o.t ? '<h3>' + (o.i ? ic(o.i) : '') + o.t + (o.r ? '<span class="r">' + o.r + '</span>' : '') + '</h3>' : '') + (o.body || '') + '</div>';
+  },
+  mini: function (o) {
+    var dt = o.x ? ' data-dt="' + esc(o.x[0]) + '" data-dd="' + esc(o.x[1]) + '"' : '';
+    return '<div class="card st ' + (o.cls || '') + '" style="' + (o.c ? '--c:' + o.c + ';' : '') + (o.st || '') + '"' + dt + '><div class="mini"><span class="ico">' + ic(o.i, '') + '</span><div style="min-width:0"><b>' + o.t + '</b>' + (o.p ? '<p>' + o.p + '</p>' : '') + (o.body || '') + '</div></div></div>';
+  },
+  tbl: function (head, rows, o) {
+    o = o || {};
+    var cg = o.w ? '<colgroup>' + o.w.map(function (w) { return '<col style="width:' + w + '">'; }).join('') + '</colgroup>' : '';
+    return '<table class="' + (o.sm ? 'sm' : '') + '">' + cg + '<thead><tr>' + head.map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      rows.map(function (r) { return '<tr>' + r.map(function (c, j) { return '<td' + (o.cl && o.cl[j] ? ' class="' + o.cl[j] + '"' : '') + '>' + c + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+  },
+  ul: function (items, icon, c) { return '<ul class="l"' + (c ? ' style="--c:' + c + '"' : '') + '>' + items.map(function (t) { return '<li>' + ic(icon || 'check') + '<span>' + t + '</span></li>'; }).join('') + '</ul>'; },
+  flow: function (items) {
+    return '<div class="flow st">' + items.map(function (s, i) {
+      return (i ? '<div class="fa">' + ic('next', '') + '</div>' : '') + '<div class="fs" style="--c:' + (s.c || 'var(--dc)') + ';--rd:' + (i * 0.35) + 's"' + (s.x ? ' data-dt="' + esc(s.x[0]) + '" data-dd="' + esc(s.x[1]) + '"' : '') + '><span class="fn">' + ic(s.i, 'lg') + '</span><b>' + s.t + '</b>' + (s.k ? '<span class="k ' + s.k[0] + '">' + s.k[1] + '</span>' : '') + (s.s ? '<small>' + s.s + '</small>' : '') + '</div>';
+    }).join('') + '</div>';
+  },
+  kpi: function (o) { return '<div class="card st" style="--c:' + (o.c || 'var(--dc)') + '"><div class="kpi"><span class="ico">' + ic(o.i, '') + '</span><div><div class="v"><span data-count="' + o.v + '">0</span><small>' + (o.u || '') + '</small></div><div class="l">' + o.l + '</div></div></div></div>'; },
+  call: function (txt, kind, icon) { return '<div class="call st ' + (kind || '') + '">' + ic(icon || (kind === 'warn' ? 'alert' : kind === 'ng' ? 'x' : kind === 'ok' ? 'checkc' : 'info')) + '<div>' + txt + '</div></div>'; },
+  bar: function (pct, c) { return '<div class="bar"' + (c ? ' style="--c:' + c + '"' : '') + '><i data-w="' + pct + '"></i></div>'; },
+  rid: function (id, cls) { return '<span class="rid ' + (cls || '') + '">' + id + '</span>'; },
+  pri: function (p) { return { '必須': '<span class="pri m">必須</span>', '推奨': '<span class="pri s">推奨</span>', '任意': '<span class="pri o">任意</span>' }[p] || p; },
+  ph: function (n) { return '<span class="ph' + n + '">第' + n + '段階</span>'; },
+  kd: function (k) { return { '自動': '<span class="k auto">' + ic('zap', 'xs') + '自動</span>', 'AI': '<span class="k ai">' + ic('spark', 'xs') + 'AI</span>', '担当者': '<span class="k hum">' + ic('user', 'xs') + '担当者</span>', '新規': '<span class="k new">新規</span>', '修正': '<span class="k fix">修正</span>' }[k] || k; },
+  lane: function (o) { return '<div class="lane st" style="--c:' + o.c + '"' + (o.x ? ' data-dt="' + esc(o.x[0]) + '" data-dd="' + esc(o.x[1]) + '"' : '') + '><div class="lh"><span class="ico">' + ic(o.i, '') + '</span><div><b>' + o.t + '</b><small>' + (o.s || '') + '</small></div></div>' + (o.body || '') + '</div>'; },
+  code: function (s) { return '<pre class="st">' + s + '</pre>'; }
+};
+
+var MODS = [
+  ['M01', 'Shell', '画面の骨格・ナビ・右パネル・状態管理', 'layout', 'var(--mu)'],
+  ['M02', 'Ingest', 'DXF・工程表・内訳書の読込と正規化', 'upload', 'var(--grn)'],
+  ['M03', 'Estimator', '5推定・辞書・確信度・帯の判定', 'spark', 'var(--amb)'],
+  ['M04', 'Modeler', '押し出し・施工区分の分割・数量', 'cube', 'var(--grn)'],
+  ['M05', 'Review', '確認・確定・モデル版（M1→M2）', 'user', 'var(--vio)'],
+  ['M06', 'Schedule', '工程の行と施工区分の結合・進捗関数', 'cal', 'var(--pri)'],
+  ['M07', 'Viewer', '2D・3D（three.js）・4D・5Dの描画', 'monitor', 'var(--pri)'],
+  ['M08', 'Export', 'MP4/WebM・PNG/SVG・JSON 書き出し', 'download', 'var(--pri)'],
+  ['M09', 'Linker5D', '按分・EV規則・基準線（版）', 'link', 'var(--teal)'],
+  ['M10', 'EVM', '指標計算・判定・確からしさ', 'calc', 'var(--teal)'],
+  ['M11', 'Progress', '起票・承認・却下の状態遷移', 'checkc', 'var(--vio)'],
+  ['M12', 'Ledger', '監査ログ（追記のみ・ハッシュ連鎖）', 'shield', 'var(--red)'],
+  ['M13', 'Store', 'JSON入出力・自動保存・スキーマ検証', 'db', 'var(--mu)']
+];
+var DOC = {
+  key: 'bd', id: 'D25-BD-001', ver: 'V1.0', sub: 'どう作るか（骨組み）',
+  chapters: [
+    /* 01 */
+    { id: 'b-intro', grp: '総論', icon: 'book', title: '本書の位置づけと設計方針', steps: [1, 2, 3, 4, 5, 6, 7],
+      lead: '要件定義書 V1.0（D25-REQ-001）の要件を、<b>どのような構成・方式で実現するか</b>を決めます。実装の細部は詳細設計仕様書、画面の見た目と動きはUI設計書に分けます。',
+      pts: ['設計方針は5つ。迷ったときはこの5つに戻って判断します。', '本書の設計IDは BD-xx（章番号）。要件IDとの対応を各章の右パネルから追えます。', '対象は第1段階（統合 Standalone PoC）。第2・第3段階は拡張点として示します。'],
+      trace: [['req', 'r-intro', 'REQ 01 目的と位置づけ'], ['dd', 'd-intro', 'DD-01 実装構成'], ['ui', 'u-intro', 'UI-01 UI設計の方針']],
+      body: function () {
+        var P = [['hash', '施工区分を共通キーに', '3D要素・工程の行・予算科目・出来形・原価は、すべて施工区分IDで結ぶ。別々のIDを増やさない。', 'var(--pri)'], ['spark', 'AIは案、確定は人', '推定は根拠と確信度を付けた「案」。確定・承認は必ず人が行い、記録を残す。', 'var(--amb)'], ['archive', '版は消さない', 'モデル（M）と基準線（v）を版で管理し、旧版は保管。ログは追記のみ。', 'var(--vio)'], ['offline', '端末の外に出さない', '第1段階は通信なし。区分Dのデータは外部へ送らない。', 'var(--red)'], ['cube', '下書きと割り切る', '3DはLOD 200相当。目的は区分ごとの数量と、工程・予算との対応づけ。', 'var(--grn)']];
+        return '<div class="g g5" style="flex:0 0 auto">' + P.map(function (p, i) { return H.card({ c: p[3], cls: 'acc', x: ['設計方針 ' + (i + 1) + '：' + p[1], p[2]], body: '<div style="display:flex;flex-direction:column;gap:6px"><span class="ico float" style="width:40px;height:40px;animation-delay:' + (i * 0.4) + 's">' + ic(p[0], 'lg') + '</span><span class="mono sub">PRINCIPLE ' + (i + 1) + '</span><b style="font-size:13.5px">' + p[1] + '</b><p style="font-size:11.5px">' + p[2] + '</p></div>' }); }).join('') + '</div>' +
+          '<div class="row" style="flex:1 1 auto">' +
+          '<div class="card st" style="flex:1.2 1 0"><h3>' + ic('list') + '章と要件の対応</h3>' + H.tbl(['章', '設計の内容', '主な要件'], [['BD-02〜03', 'システム構成・機能構成（13モジュール）', 'N-01, N-10, N-11'], ['BD-04〜05', '処理方式・画面構成', 'F-01〜F-24'], ['BD-06〜07', 'データ論理設計・ID体系', 'F-07, F-21, データ要件'], ['BD-08〜09', '3D・施工区分、4D方式', 'F-06〜F-10'], ['BD-10〜11', 'EVM計算・判定・再ベースライン', 'F-11〜F-19, F-24'], ['BD-12', '版管理・CDE・監査', 'F-08, F-13, F-20, N-09'], ['BD-13〜15', '外部IF・セキュリティ・非機能', 'F-21, N-01〜N-12'], ['BD-16', '設計判断と検証10件への対応', '指摘01〜10']].map(function (r) { return ['<span class="rid b">' + r[0] + '</span>', r[1], '<span class="mono sub">' + r[2] + '</span>']; }), { w: ['22%', '48%', '30%'], sm: 1 }) + '</div>' +
+          '<div class="card st" style="flex:1 1 0"><h3>' + ic('file') + '文書情報</h3>' + H.tbl(['項目', '内容'], [['文書番号', '<span class="mono">D25-BD-001</span>'], ['版・日付', 'V1.0 · 2026-12-07（案）'], ['入力', '要件定義書 V1.0、統合構想 V1.0、5D EVM Twin 土木版'], ['出力', '詳細設計仕様書 V1.0・UI設計書 V1.0 の前提'], ['承認', 'WGで確認のうえ、AX 04 に沿って申請']], { w: ['28%', '72%'], sm: 1 }) + '</div></div>';
+      } },
+    /* 02 */
+    { id: 'b-arch', grp: '構成', icon: 'server', title: 'システム構成 — 3つの段階', steps: [1, 2, 3, 4, 5, 6, 7],
+      lead: '第1段階はブラウザだけで完結する<b>単一HTML</b>です。第2段階で社内サーバ版に広げ、第3段階でDTCPのモジュールにします。どの段階でも<b>データの形（JSONスキーマ）は同じ</b>にして移行を楽にします。',
+      pts: ['第1段階：Edge/Chrome上の単一HTML。three.js r160 を同梱し、通信しません。', '第2段階：画面は第1段階を発展。サーバ側に推定・保存・連携を置きます（置き場所はWGで決定）。', '第3段階：4D・5DモジュールとしてDTCPに組み込み、MCIP・工程最適化・AI CADとつなぎます。'],
+      trace: [['req', 'r-scope', 'REQ 02 対象範囲と3つの段階'], ['dd', 'd-intro', 'DD-01 実装構成'], ['bd', 'b-if', 'BD-13 外部インターフェース']],
+      body: function () {
+        var box = function (x, y, w, h, t, s, c, ico) { return '<g class="st"><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="9" fill="#fff" stroke="' + c + '" stroke-width="1.4"/><text x="' + (x + 10) + '" y="' + (y + 19) + '" font-size="12.5" font-weight="700" fill="#12304A">' + t + '</text><text x="' + (x + 10) + '" y="' + (y + 35) + '" font-size="10.5" fill="#557087">' + s + '</text></g>'; };
+        var tier = function (y, h, c, n, t, s) { return '<rect x="6" y="' + y + '" width="958" height="' + h + '" rx="12" fill="' + c + '" fill-opacity=".07" stroke="' + c + '" stroke-opacity=".5" stroke-dasharray="5 4"/><circle cx="30" cy="' + (y + 22) + '" r="13" fill="' + c + '"/><text x="30" y="' + (y + 27) + '" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">' + n + '</text><text x="50" y="' + (y + 20) + '" font-size="13" font-weight="700" fill="#12304A">' + t + '</text><text x="50" y="' + (y + 35) + '" font-size="10.5" fill="#557087">' + s + '</text>'; };
+        var s = '<svg class="dg" viewBox="0 0 970 560" style="width:100%;height:100%">';
+        s += tier(4, 178, '#1F9D63', '1', '第1段階　統合 Standalone PoC', 'ブラウザだけ · 通信なし · 単一HTML');
+        ['取り込み|DXF・CSV・内訳書', '推定|学習つき辞書', '3D・施工区分|押し出し・数量', '確認・確定|モデル版 M2', '4D|再生・MP4/WebM', '5D|按分・基準線・EVM', '保存|JSON（版つき）'].forEach(function (t, i) { var p = t.split('|'); s += box(22 + i * 135, 70, 124, 46, p[0], p[1], '#1F9D63'); if (i) s += '<path d="M' + (22 + i * 135 - 11) + ' 93 h9" stroke="#1F9D63" stroke-width="2" class="flowln"/>'; });
+        s += '<g class="st"><rect x="22" y="128" width="934" height="40" rx="8" fill="#F5FAFE" stroke="#C3D8EA"/><text x="36" y="153" font-size="11.5" fill="#34536D">実行基盤：Windows 11 · Microsoft Edge / Google Chrome 最新 · three.js r160（同梱） · IndexedDB（作業中の自動保存） · MediaRecorder（動画）</text></g>';
+        s += tier(192, 178, '#2B78C5', '2', '第2段階　社内サーバ版', '置き場所は要検討（AXサーバ／社内サーバ／Cloudflare本番を比較）');
+        ['ブラウザ画面|第1段階を発展', 'Entra ID|サインイン・権限', 'AI推定|承認済み環境のみ', '形式の追加|SXF・PDF・点群', '高画質動画|Blender（GPU）', '版管理・CDE|4状態・監査ログ', '原価システム連携|実績・コミット日次'].forEach(function (t, i) { var p = t.split('|'); s += box(22 + i * 135, 258, 124, 46, p[0], p[1], '#2B78C5'); });
+        s += '<g class="st"><rect x="22" y="316" width="934" height="40" rx="8" fill="#F5FAFE" stroke="#C3D8EA"/><text x="36" y="341" font-size="11.5" fill="#34536D">API（REST/JSON）· 同じJSONスキーマ（d25/1.x）· 出来形データ（TS・点群・写真）を証跡として保存</text></g>';
+        s += tier(380, 172, '#6A4FC8', '3', '第3段階　DTCP に組み込む', 'デジタルツイン建設統合基盤のモジュールとして');
+        ['4D・5Dモジュール|本構想の成果を部品化', 'MCIP|図面・確定内容・基準線を正しい版で保管', 'AI施工計画・工程最適化|工程案を費用込みで比較', '建設 AI CAD 統合基盤|ルールどおりの図面を取り込み'].forEach(function (t, i) { var p = t.split('|'); s += box(22 + i * 236, 446, 225, 46, p[0], p[1], '#6A4FC8'); });
+        s += '<path d="M485 182 V196" stroke="#2B78C5" stroke-width="2.2" class="flowln"/><path d="M485 370 V384" stroke="#6A4FC8" stroke-width="2.2" class="flowln"/>';
+        s += '<g class="st"><rect x="22" y="502" width="934" height="38" rx="8" fill="#F5FAFE" stroke="#C3D8EA"/><text x="36" y="526" font-size="11.5" fill="#34536D">IFC 4.3 で施工区分ごと書き出し · 経営ダッシュボードへの集約 · 工程最適化の結果を4D・5Dで比べる</text></g>';
+        return '<div class="card st" style="flex:1 1 auto;padding:8px 10px">' + s + '</svg></div>';
+      } },
+    /* 03 */
+    { id: 'b-mod', grp: '構成', icon: 'puzzle', title: '機能構成 — 13のモジュール', steps: [1, 2, 3, 4, 5, 6, 7],
+      lead: '単一HTMLでもモジュールに分けて実装し、<b>依存は上から下への一方向</b>にします。計算（M10 EVM）と記録（M12 Ledger）は画面から独立させ、第2段階でサーバへ移せるようにします。',
+      pts: ['M10 EVM・M12 Ledger・M13 Store は画面に依存しない純粋な処理にします。', 'モジュール間のやり取りはイベント（例 progress:approved）で行います。', '要素をクリックすると、各モジュールの責務を右に表示します。'],
+      trace: [['dd', 'd-intro', 'DD-01 実装構成と名前空間'], ['req', 'r-nfr', 'REQ 13 非機能要件（保守性）'], ['bd', 'b-flow', 'BD-04 処理方式']],
+      body: function () {
+        var L = [['画面', ['M01', 'M07']], ['業務の流れ', ['M02', 'M03', 'M04', 'M05', 'M06', 'M08']], ['5D・運用', ['M09', 'M10', 'M11']], ['基盤', ['M12', 'M13']]];
+        var map = {}; MODS.forEach(function (m) { map[m[0]] = m; });
+        return '<div class="col" style="flex:1 1 auto">' + L.map(function (l, li) {
+          return '<div class="st" style="display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;align-items:stretch"><div class="card flat" style="display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;padding:8px"><span class="mono sub">LAYER ' + (li + 1) + '</span><b>' + l[0] + '</b>' + (li < 3 ? '<span style="color:var(--dc)" class="float">' + ic('next', 'sm').replace('i sm', 'i sm" style="transform:rotate(90deg)') + '</span>' : '') + '</div><div class="g" style="grid-template-columns:repeat(' + l[1].length + ',minmax(0,1fr))">' + l[1].map(function (id) { var m = map[id]; return '<div class="card" style="--c:' + m[4] + ';padding:9px 10px" data-dt="' + m[0] + ' ' + m[1] + '" data-dd="' + m[2] + '"><div class="mini"><span class="ico">' + ic(m[3], '') + '</span><div style="min-width:0"><span class="rid b">' + m[0] + '</span> <b style="display:inline;font-size:13px">' + m[1] + '</b><p style="margin-top:3px">' + m[2] + '</p></div></div></div>'; }).join('') + '</div></div>';
+        }).join('') +
+          H.call('イベントの例：<code>ingest:done</code> → M03推定開始、<code>review:confirmed</code> → M04/M06/M09 再構成、<code>progress:approved</code> → M10再計算 → M12記録 → M13スナップショット保存。', '', 'zap') + '</div>';
+      } },
+    /* 04 */
+    { id: 'b-flow', grp: '方式', icon: 'pulse', title: '処理方式 — 7ステップのデータの流れ', steps: [1, 2, 3, 4, 5, 6, 7],
+      lead: '各ステップは「入力 → 処理 → 出力」を持ち、出力は次のステップの入力になります。出力にはCDEの状態を付け、<b>どこまで確定したか</b>が分かるようにします。',
+      pts: ['ステップ1〜3の出力は「作業中」、4の確定で「共有」、6の承認で「公開」になります。', 'ステップをやり直したときは版を上げ、前の版は「保管」に移します。', '処理の失敗は途中まで保存せず、ステップ単位でロールバックします。'],
+      trace: [['req', 'r-flow', 'REQ 05 業務の流れ'], ['dd', 'd-err', 'DD-14 エラー処理'], ['ui', 'u-wf', 'UI-08 ワークフロー画面']],
+      body: function () {
+        var R = [['1 取り込み', 'DXF・工程表・内訳書', 'M02 読込・文字コード判定・正規化', '図面要素・工程の行・予算科目', '作業中'], ['2 AIの下ごしらえ', '図面要素・注記・行・科目', 'M03 5推定・根拠・確信度・帯', '推定（AI案）一覧', '作業中'], ['3 3D・施工区分', '推定・断面・輪郭・測点', 'M04 押し出し・分割・数量', '施工区分・3D要素（M1）', '作業中'], ['4 担当者の確認', '推定一覧・M1', 'M05 選択・確定・記録', 'モデル版 M2・確定記録', '共有'], ['5 4D化', '工程の行・施工区分', 'M06 結合・進捗 / M07 描画 / M08 書き出し', '4D再生・動画・画像', '共有'], ['6 5D化', '予算科目・施工区分・工程', 'M09 按分・EV規則・PV', '基準線 v1（承認済み）', '公開'], ['7 毎日読む', '出来形・原価実績', 'M11 状態遷移 / M10 計算 / M12 記録', 'EVM・判定・スナップショット', '公開']];
+        var cs = { '作業中': 'tag', '共有': 'tag dc', '公開': 'ph1' };
+        return '<div class="card st" style="flex:1 1 auto">' + H.tbl(['ステップ', '入力', '処理（モジュール）', '出力', 'CDE'], R.map(function (r) { return ['<b>' + r[0] + '</b>', r[1], r[2], r[3], '<span class="' + cs[r[4]] + '">' + r[4] + '</span>']; }), { w: ['16%', '22%', '30%', '22%', '10%'], sm: 1 }) + '</div>' +
+          '<div class="row" style="flex:0 0 auto">' +
+          '<div class="card st" style="flex:1"><h3>' + ic('refresh') + 'やり直しと版</h3><svg viewBox="0 0 440 90" class="dg" style="width:100%;height:84px">' +
+          [['M1', 30, '#8FA4B8'], ['M2', 150, '#2B78C5'], ['M3', 270, '#2B78C5']].map(function (v, i) { return '<g class="st"><circle cx="' + v[1] + '" cy="40" r="20" fill="#fff" stroke="' + v[2] + '" stroke-width="2.2"/><text x="' + v[1] + '" y="45" text-anchor="middle" font-size="13" font-weight="700" fill="' + v[2] + '">' + v[0] + '</text></g>' + (i ? '<path d="M' + (v[1] - 100) + ' 40 H' + (v[1] - 22) + '" stroke="#2B78C5" stroke-width="2" class="flowln"/>' : ''); }).join('') +
+          '<text x="30" y="80" text-anchor="middle" font-size="10.5" fill="#557087">AIの下書き</text><text x="150" y="80" text-anchor="middle" font-size="10.5" fill="#557087">確定</text><text x="270" y="80" text-anchor="middle" font-size="10.5" fill="#557087">図面変更で再確定</text><rect x="330" y="20" width="104" height="40" rx="8" fill="#ECE7FB"/><text x="382" y="44" text-anchor="middle" font-size="11" fill="#4E36A3">旧版は「保管」</text></svg></div>' +
+          '<div class="card st" style="flex:1"><h3>' + ic('alert') + '失敗時の扱い</h3>' + H.ul(['ステップ単位でトランザクション（途中結果は捨てる）', '読めなかった要素・行は一覧で示し、読めた分だけ先へ進めるか選べる', 'エラー内容と対処は監査ログ（取り込み）に残す'], 'alert', 'var(--amb)') + '</div></div>';
+      } },
+    /* 05 */
+    { id: 'b-scr', grp: '方式', icon: 'layout', title: '画面構成 — 8画面と共通部品', steps: [1, 2, 3, 4, 5, 6, 7],
+      lead: '画面は左メニュー・中央・右パネル（判定と詳細、固定）の3カラムです。中央は<b>8画面</b>を切り替え、右パネルはどの画面でも同じ位置に判定と選択中の施工区分を出します。',
+      pts: ['画面IDは SCR-01〜08。詳細な配置・部品はUI設計書に記します。', '右パネルは常に表示し、承認ボタンもここから押せます。', '現場の切り替えは左上のメニューから、どの画面でも行えます。'],
+      trace: [['ui', 'u-list', 'UI-07 画面一覧と遷移'], ['ui', 'u-right', 'UI-13 右パネル'], ['req', 'r-actor', 'REQ 04 利用者と役割']],
+      body: function () {
+        var S = [['SCR-01', '5D化ワークフロー', 'spark', '1〜6', 'M02〜M09', '取り込み→AI→3D→確認→4D→5D の6ステップ'], ['SCR-02', 'ツイン・ビューア', 'cube', '3〜7', 'M07', '2D図面／3D／4D工程／5Dコストを切替'], ['SCR-03', 'ダッシュボード', 'grid', '7', 'M10', 'KPI・推移・EAC・工種別表・ACの内訳'], ['SCR-04', '出来形・完了確定', 'checkc', '7', 'M11', '起票フォーム・承認待ち・区分別EV'], ['SCR-05', '対策・再ベースライン', 'wrench', '7', 'M09・M10', '対策の記録・月別PV・v2の作成'], ['SCR-06', '数量・予算の紐づけ', 'link', '6', 'M09', '科目と施工区分の按分・紐づけ率'], ['SCR-07', '監査ログ', 'shield', '全体', 'M12', '種類で絞り込み・ページ送り'], ['SCR-08', 'ビューアの変遷', 'pulse', '—', 'M07', '2D→5Dの説明・対応工種']];
+        return '<div class="g g4" style="flex:0 0 auto">' + S.map(function (s, i) { return H.card({ c: ['var(--amb)', 'var(--pri)', 'var(--teal)', 'var(--vio)', 'var(--red)', 'var(--teal)', 'var(--red)', 'var(--mu)'][i], cls: 'acc', x: [s[0] + ' ' + s[1], s[5] + '（ステップ ' + s[3] + '、主なモジュール ' + s[4] + '）'], body: '<div class="mini"><span class="ico">' + ic(s[2], '') + '</span><div><span class="rid u">' + s[0] + '</span><b style="margin-top:3px">' + s[1] + '</b><p>' + s[5] + '</p></div></div>' }); }).join('') + '</div>' +
+          '<div class="card st" style="flex:1 1 auto"><h3>' + ic('layout') + '画面の骨格（全画面共通）</h3><svg class="dg" viewBox="0 0 940 250" style="width:100%;height:calc(100% - 28px)">' +
+          '<rect x="2" y="2" width="936" height="246" rx="12" fill="#EAF3FB" stroke="#C3D8EA"/><rect x="2" y="2" width="150" height="246" rx="12" fill="#DDEBF7" stroke="#C3D8EA"/><rect x="152" y="2" width="786" height="36" fill="#DDEBF7" stroke="#C3D8EA"/><rect x="726" y="38" width="212" height="210" fill="#F5FAFE" stroke="#C3D8EA"/>' +
+          '<text x="16" y="28" font-size="12" font-weight="700" fill="#12304A">左メニュー</text>' + ['現場切替', 'ワークフロー', 'ツイン', 'ダッシュボード', '出来形確定', '対策', '紐づけ', '監査ログ'].map(function (t, i) { return '<rect x="14" y="' + (42 + i * 24) + '" width="124" height="19" rx="5" fill="' + (i === 2 ? '#fff' : '#E8F1FA') + '"/><text x="22" y="' + (55 + i * 24) + '" font-size="10.5" fill="#34536D">' + t + '</text>'; }).join('') +
+          '<text x="166" y="25" font-size="12" font-weight="700" fill="#12304A">上部バー：現場名 · 基準日 · 基準線/モデル版 · 再計算</text>' +
+          '<rect x="166" y="50" width="548" height="186" rx="10" fill="#fff" stroke="#D2E3F1"/><text x="440" y="140" text-anchor="middle" font-size="15" font-weight="700" fill="#2B78C5">中央：画面ごとの内容（SCR-01〜08）</text><text x="440" y="162" text-anchor="middle" font-size="11" fill="#557087">スクロールなし · 1600×900基準で全画面に合わせる</text>' +
+          ['判定（要対策/注意/良好）', 'CPI・SPI ゲージ', '標準EAC・TCPI', '選択中の施工区分', '承認／却下', '最近の動き'].map(function (t, i) { return '<rect x="738" y="' + (48 + i * 32) + '" width="188" height="26" rx="6" fill="' + (i === 0 ? '#FFF3F1' : '#fff') + '" stroke="#D2E3F1"/><text x="748" y="' + (65 + i * 32) + '" font-size="10.5" fill="#34536D">' + t + '</text>'; }).join('') +
+          '<circle cx="912" cy="61" r="5" fill="#C2362A" class="pulse"/></svg></div>';
+      } },
+    /* 06 */
+    { id: 'b-data', grp: 'データ', icon: 'db', title: 'データ論理設計 — 施工区分を中心に', steps: [1, 3, 6, 7],
+      lead: 'エンティティは<b>施工区分（Section）を中心</b>に放射状につながります。3D要素・工程の行・按分・出来形はすべて施工区分を参照し、原価は工種×月で持ちます。',
+      pts: ['施工区分と工程の行は多対多。結合テーブル（ScheduleLink）で持ちます。', '基準線は版ごとに「施工区分×月」のPV行を持ちます（BaselinePV）。', '項目の詳細（型・必須・制約）は詳細設計仕様書 DD-03 に記します。'],
+      trace: [['dd', 'd-ent', 'DD-03 エンティティ定義'], ['dd', 'd-schema', 'DD-02 JSONスキーマ'], ['req', 'r-data', 'REQ 12 データ要件']],
+      body: function () {
+        var E = { Site: [395, 8, '#2B78C5'], Drawing: [30, 60, '#8FA4B8'], Estimate: [30, 170, '#C97A00'], WorkType: [220, 100, '#0F7F8F'], Section: [395, 190, '#2B78C5'], Element3D: [220, 290, '#1F9D63'], ScheduleRow: [580, 100, '#2B78C5'], ScheduleLink: [580, 210, '#8FA4B8'], BudgetItem: [770, 60, '#C97A00'], Allocation: [770, 170, '#C97A00'], Baseline: [770, 290, '#6A4FC8'], BaselinePV: [580, 320, '#6A4FC8'], Progress: [395, 330, '#6A4FC8'], CostActual: [30, 290, '#C2362A'], Snapshot: [220, 400, '#0F7F8F'], AuditLog: [580, 420, '#C2362A'], ModelVersion: [30, 400, '#8FA4B8'] };
+        var L = [['Site', 'Drawing'], ['Site', 'WorkType'], ['Site', 'ScheduleRow'], ['Site', 'BudgetItem'], ['Drawing', 'Estimate'], ['WorkType', 'Section'], ['Section', 'Element3D'], ['Section', 'ScheduleLink'], ['ScheduleRow', 'ScheduleLink'], ['BudgetItem', 'Allocation'], ['Allocation', 'Section'], ['Baseline', 'BaselinePV'], ['BaselinePV', 'Section'], ['Section', 'Progress'], ['WorkType', 'CostActual'], ['ModelVersion', 'Element3D'], ['Progress', 'AuditLog'], ['Site', 'Snapshot']];
+        var W = 150, Hh = 40, cx = function (n) { return E[n][0] + W / 2; }, cy = function (n) { return E[n][1] + Hh / 2; };
+        var s = '<svg class="dg" viewBox="0 0 930 470" style="width:100%;height:100%">';
+        L.forEach(function (l) { s += '<path d="M' + cx(l[0]) + ' ' + cy(l[0]) + ' L' + cx(l[1]) + ' ' + cy(l[1]) + '" stroke="#9DB8CE" stroke-width="1.5" class="flowln"/>'; });
+        Object.keys(E).forEach(function (n) { var e = E[n], main = n === 'Section'; s += '<g class="st" data-dt="' + n + '" data-dd="' + ({ Site: '現場（コード・名称・工種・期間・基準面）', Drawing: '取り込んだ図面とレイヤ', Estimate: 'AIの推定（案・根拠・確信度・確定値）', WorkType: '工種（コード・名称・EV規則・単位・IFC相当クラス）', Section: '施工区分（ID・工種・測点範囲・数量）。すべての中心', Element3D: '3D要素（形状・モデル版）', ScheduleRow: '工程表の行（WBS・開始・終了）', ScheduleLink: '工程の行と施工区分の結合（多対多）', BudgetItem: '実行予算の科目（コード・金額・数量）', Allocation: '科目→施工区分の按分（率・方法）', Baseline: '基準線（版・BAC・承認）', BaselinePV: '基準線ごとの 施工区分×月 のPV', Progress: '出来形の起票と承認（前後のEV）', CostActual: '原価（工種×月：実績・コミット・労務推定）', Snapshot: '日次・承認時のEVMの記録', AuditLog: '監査ログ（追記のみ・ハッシュ連鎖）', ModelVersion: 'モデル版（M1・M2…）' })[n] + '" style="cursor:pointer"><rect x="' + e[0] + '" y="' + e[1] + '" width="' + W + '" height="' + Hh + '" rx="8" fill="' + (main ? '#2B78C5' : '#fff') + '" stroke="' + e[2] + '" stroke-width="' + (main ? 0 : 1.6) + '"/><rect x="' + e[0] + '" y="' + e[1] + '" width="6" height="' + Hh + '" rx="3" fill="' + e[2] + '"/><text x="' + (e[0] + W / 2 + 3) + '" y="' + (e[1] + 25) + '" text-anchor="middle" font-size="12.5" font-weight="700" class="mono" fill="' + (main ? '#fff' : '#12304A') + '">' + n + '</text>' + (main ? '<circle cx="' + (e[0] + W - 10) + '" cy="' + (e[1] + 10) + '" r="4" fill="#fff" class="pulse"/>' : '') + '</g>'; });
+        return '<div class="card st" style="flex:1 1 auto;padding:8px 10px">' + s + '</svg></div>';
+      } },
+    /* 07 */
+    { id: 'b-id', grp: 'データ', icon: 'hash', title: '施工区分IDとコード体系', steps: [2, 3, 5, 6],
+      lead: 'レイヤ名ルール「<b>4D_コード_工種名</b>」と同じ工種コードを、工程表・予算科目・施工区分IDで共通に使います。図面から5Dまで<b>同じ名前で追える</b>ことが狙いです。',
+      pts: ['施工区分ID＝現場コード（英字1＋数字2）-工種コード（英字2〜4）-区間（英字1）。', 'レイヤ名ルールに従った図面は工種推定の確信度が上がり、確認の手間が減ります。', '版の記号はモデル M1, M2…、基準線 v1, v2…。ログは連番 seq。'],
+      trace: [['req', 'r-data', 'REQ 12 データ要件'], ['dd', 'd-est', 'DD-05 推定エンジン'], ['dd', 'd-ent', 'DD-03 エンティティ定義']],
+      body: function () {
+        var C = [['R01', 'みらい川 左岸護岸', [['FIL', '築堤盛土', 'R-01'], ['RVT', '法覆護岸', 'R-02'], ['FND', '護岸基礎', 'R-03'], ['ARM', '根固め', 'R-04'], ['CRS', '天端舗装', 'R-05'], ['TMP', '仮締切', 'R-06']]], ['Z01', 'みらい台 用地造成', [['CUT', '切土', 'Z-01'], ['FIL', '盛土', 'Z-02'], ['SLP', '法面保護', 'Z-03'], ['RW', 'L型擁壁', 'Z-04'], ['DRN', '排水', 'Z-05'], ['LEV', '整地', 'Z-06']]], ['D01', '市道みらい線', [['EAR', '道路土工', 'D-01'], ['LB', '下層路盤', 'D-02'], ['UB', '上層路盤', 'D-03'], ['PAV', '舗装', 'D-04'], ['DRN', '排水構造物', 'D-05'], ['GRD', '防護柵', 'D-06']]], ['K01', 'みらい港 護岸・浚渫', [['DRD', '航路浚渫', 'K-01'], ['REC', '背後埋立', 'K-02'], ['MND', '基礎捨石', 'K-03'], ['CAI', 'ケーソン', 'K-04'], ['SUP', '上部工', 'K-05'], ['WAV', '消波ブロック', 'K-06']]]];
+        return '<div class="row" style="flex:0 0 auto">' +
+          '<div class="card st" style="flex:1.2 1 0"><h3>' + ic('hash') + 'IDの組み立て</h3><div style="display:flex;align-items:center;justify-content:center;gap:8px;padding:6px 0">' +
+          [['R01', '現場', 'var(--pri)'], ['RVT', '工種', 'var(--teal)'], ['B', '区間', 'var(--vio)']].map(function (p, i) { return (i ? '<b style="font-size:22px;color:var(--mu)">-</b>' : '') + '<div style="text-align:center"><div class="mono float" style="font-size:26px;font-weight:700;color:' + p[2] + ';padding:3px 14px;border:2px solid ' + p[2] + ';border-radius:10px;animation-delay:' + i * 0.5 + 's">' + p[0] + '</div><div class="sub">' + p[1] + '</div></div>'; }).join('') + '<span style="margin:0 8px;color:var(--dc)">' + ic('arrow', 'lg') + '</span><div class="call" style="padding:7px 10px">' + ic('link') + '<div>IFC GUID · WBS · 内訳コード<br><span class="sub">ID 1つから全部たどれる</span></div></div></div></div>' +
+          '<div class="card st" style="flex:1 1 0"><h3>' + ic('tag') + '記号の約束</h3>' + H.tbl(['対象', '書式', '例'], [['レイヤ名', '<code>4D_工種コード_工種名</code>', '4D_RVT_法覆護岸'], ['工程の工種コード', '工種コードと同じ', 'RVT'], ['予算科目コード', '現場の頭文字-連番', 'R-02'], ['モデル版 / 基準線版', 'M + 連番 / v + 連番', 'M2 / v1'], ['監査ログ', '現場ごとの連番 seq', '000128']], { w: ['30%', '40%', '30%'], sm: 1 }) + '</div></div>' +
+          '<div class="g g4" style="flex:1 1 auto">' + C.map(function (c) { return '<div class="card st"><h3>' + ic('map') + '<span class="mono">' + c[0] + '</span>　' + c[1] + '</h3>' + H.tbl(['工種', '名称', '科目'], c[2].map(function (w) { return ['<span class="rid b">' + w[0] + '</span>', w[1], '<span class="mono sub">' + w[2] + '</span>']; }), { w: ['30%', '45%', '25%'], sm: 1 }) + '</div>'; }).join('') + '</div>';
+      } },
+    /* 08 */
+    { id: 'b-model', grp: '方式', icon: 'cube', title: '3D・施工区分の生成方式', steps: [3],
+      lead: '押し出しは<b>2方式</b>。測点で切って施工区分を作り、単位ごとの式で数量を出します。要素には IFC 4.3 相当のクラスを付け、第3段階のIFC書き出しに備えます。',
+      pts: ['方式A：閉じた輪郭×標高。方式B：標準横断×法線。工種ごとに既定の方式を持ちます。', '数量の式は単位で決まります（m³・m²・m・個・函）。', '要素の形状は簡略化（LOD 200相当）し、表示は延長方向を圧縮できます。'],
+      trace: [['req', 'r-f3d', 'REQ 07 3D・施工区分'], ['dd', 'd-geo', 'DD-06 3D生成と数量計算'], ['ui', 'u-twin', 'UI-09 ツイン・ビューア']],
+      body: function () {
+        return '<div class="row" style="flex:0 0 auto">' +
+          '<div class="card st" style="flex:1"><h3>' + ic('box') + '方式A　平面の輪郭を押し出す</h3><svg class="dg" viewBox="0 0 300 120" style="width:100%;height:110px"><polygon points="40,90 160,90 200,60 80,60" fill="#E3EFF9" stroke="#2B78C5" stroke-dasharray="4 3"/><g><polygon points="40,90 160,90 200,60 80,60" fill="#B4D7F0" stroke="#1F7DC0"><animateTransform attributeName="transform" type="translate" values="0 0;0 -40;0 -40" dur="3s" repeatCount="indefinite"/></polygon></g><path d="M220 90 V50" stroke="#C97A00" stroke-width="2"/><text x="226" y="66" font-size="11" fill="#8F5500">天端〜底面の標高</text></svg><p>ケーソン・擁壁・ブロック・構造物に向く。輪郭が閉じていない図面は確認に回す。</p></div>' +
+          '<div class="card st" style="flex:1"><h3>' + ic('road') + '方式B　断面を法線に沿って押し出す</h3><svg class="dg" viewBox="0 0 300 120" style="width:100%;height:110px"><path d="M20 100 L280 60" stroke="#C2362A" stroke-dasharray="10 3 2 3"/><g><polygon points="20,100 30,80 60,80 75,100" fill="#E3CFA6" stroke="#9C7A45"><animateTransform attributeName="transform" type="translate" values="0 0;200 -31;200 -31" dur="3s" repeatCount="indefinite"/></polygon></g><polygon points="20,100 30,80 60,80 75,100" fill="#E3CFA6" stroke="#9C7A45" opacity=".5"/><text x="150" y="112" font-size="11" fill="#7A2E25">法線（中心線）</text></svg><p>盛土・護岸・浚渫・路盤・舗装に向く。測点ごとの横断があれば区間ごとに断面を変える。</p></div>' +
+          '<div class="card st" style="flex:1"><h3>' + ic('split') + '測点で施工区分に切る</h3><svg class="dg" viewBox="0 0 300 120" style="width:100%;height:110px">' + [0, 1, 2].map(function (j) { return '<rect x="' + (20 + [0, 80, 190][j]) + '" y="45" width="' + [76, 106, 86][j] + '" height="34" rx="4" fill="' + ['#B4D7F0', '#F0DDC0', '#fff'][j] + '" stroke="' + ['#1F7DC0', '#B57A22', '#A3B7C8'][j] + '" class="st" style="animation-delay:' + (0.3 + j * 0.2) + 's"/><text x="' + (58 + [0, 80, 190][j] + [0, 15, 5][j]) + '" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#12304A">' + 'ABC'[j] + '</text>'; }).join('') + ['No.0', 'No.6', 'No.14', 'No.20'].map(function (t, k) { var x = 20 + [0, 78, 188, 276][k]; return '<text x="' + x + '" y="98" text-anchor="middle" font-size="10" class="mono" fill="#34536D">' + t + '</text>'; }).join('') + '</svg><p>施工区分＝工種×測点範囲。工程の工区・検測の単位に合わせて切る（WGで決定）。</p></div></div>' +
+          '<div class="row" style="flex:1 1 auto">' +
+          '<div class="card st" style="flex:1"><h3>' + ic('calc') + '数量の求め方（単位ごと）</h3>' + H.tbl(['単位', '式', '例'], [['m³', '平均断面法 V = Σ (A<sub>k</sub> + A<sub>k+1</sub>) / 2 × L<sub>k</sub>', '築堤盛土 67.7 m²/m'], ['m³（TIN）', '計画面と現況TINの差分体積', '切土・盛土・浚渫'], ['m²', '斜面長（または幅）× 延長', '法覆護岸 10.5 m²/m'], ['m', '延長（測点間距離の和）', '側溝・護岸基礎'], ['個・函', '延長 ÷ ピッチ × 列数（整数に丸め）', '根固め・ケーソン']], { w: ['14%', '56%', '30%'], sm: 1 }) + '</div>' +
+          '<div class="card st" style="flex:1"><h3>' + ic('box') + 'IFC 4.3 相当のクラス</h3>' + H.tbl(['工種の例', 'クラス（PredefinedType）'], [['盛土・路床・埋立', 'IfcEarthworksFill（EMBANKMENT ほか）'], ['切土・浚渫', 'IfcEarthworksCut（CUT・DREDGING）'], ['護岸・根固め・消波・路盤', 'IfcCourse（PROTECTION・ARMOUR・PAVEMENT）'], ['舗装', 'IfcPavement'], ['基礎', 'IfcFooting'], ['擁壁・パラペット', 'IfcWall（RETAININGWALL・PARAPET）'], ['側溝', 'IfcKerb'], ['その他', 'IfcBuiltElement']], { w: ['42%', '58%'], sm: 1 }) + '</div></div>';
+      } },
+    /* 09 */
+    { id: 'b-4d', grp: '方式', icon: 'cal', title: '4D方式 — 結合・進捗・書き出し', steps: [5],
+      lead: '工程の行と施工区分の結合は<b>3段階の規則</b>で自動化し、結べないものだけ人が直します。描画は three.js（PoC資産）を標準とし、サムネイル・印刷・動画フレームは軽いSVG描画も使います。',
+      pts: ['結合の順：工種コード一致 → 工区名一致 → 測点範囲の重なり。', '進捗は「実績期間は出来形の実績、以降は計画」で区分ごとに求めます。', '動画は MediaRecorder で MP4 を優先し、非対応なら WebM にします。'],
+      trace: [['req', 'r-f4d', 'REQ 08 4D化'], ['dd', 'd-4d', 'DD-07 4D再生・書き出し'], ['ui', 'u-twin', 'UI-09 ツイン・ビューア（4D）']],
+      body: function () {
+        return '<div class="card st" style="flex:0 0 auto"><h3>' + ic('link') + '工程の行 → 施工区分 の結合規則</h3>' + H.flow([{ i: 'tag', t: '① 工種コード', s: '行のコード＝区分の工種コード', c: 'var(--grn)', k: ['auto', '確信 高'] }, { i: 'flag', t: '② 工区名', s: '「2工区」等 ↔ 区間（辞書で対応）', c: 'var(--pri)', k: ['ai', '確信 中'] }, { i: 'ruler', t: '③ 測点範囲', s: '行の測点と区分の範囲の重なり率', c: 'var(--amb)', k: ['ai', '確信 中'] }, { i: 'user', t: '④ 人が結ぶ', s: '結べない行は一覧で通知', c: 'var(--vio)', k: ['hum', '担当者'] }]) + '</div>' +
+          '<div class="row" style="flex:1 1 auto">' +
+          '<div class="card st" style="flex:1"><h3>' + ic('chart') + '区分ごとの進捗（月末時点）</h3><svg class="dg" viewBox="0 0 420 170" style="width:100%;height:160px"><line x1="30" y1="140" x2="410" y2="140" stroke="#9DB8CE"/><line x1="30" y1="10" x2="30" y2="140" stroke="#9DB8CE"/><line x1="220" y1="10" x2="220" y2="140" stroke="#C97A00" stroke-dasharray="4 3"/><text x="224" y="20" font-size="10.5" fill="#C97A00">基準日</text><path d="M30 140 L100 140 L220 40 L330 40" stroke="#9DB8CE" stroke-width="2" stroke-dasharray="5 4" fill="none"/><path d="M30 140 L100 140 L220 70" stroke="#1F7DC0" stroke-width="3" fill="none" pathLength="1" class="dl"/><path d="M220 70 L300 10 L410 10" stroke="#8FA4B8" stroke-width="2.5" fill="none" pathLength="1" class="dl dl2" style="animation-delay:1.2s"/><text x="110" y="132" font-size="10.5" fill="#557087">計画（点線）</text><text x="150" y="80" font-size="10.5" fill="#1F7DC0">実績（承認済みEV）</text><text x="300" y="32" font-size="10.5" fill="#557087">以降は計画で予測</text></svg>' + '<div class="sub">基準日まで：min(EV, EV×計画進捗(m)/計画進捗(T))　基準日以降：max(EV, 計画進捗(m))</div></div>' +
+          '<div class="card st" style="flex:1"><h3>' + ic('video') + '書き出しの方式</h3>' + H.tbl(['出力', '方式'], [['動画', 'フレームを Canvas に描き MediaRecorder で記録。<code>isTypeSupported</code> で MP4 → WebM の順に選ぶ'], ['1フレーム', '月ごとに 750ms（12か月で約9秒）。解像度 1280×720'], ['画像', 'その月の SVG をそのまま保存、PNG は Canvas から'], ['表示', 'three.js r160（インスタンス描画）。2,000要素で24fps以上'], ['軽量描画', 'SVG（押し出し投影）を一覧・印刷・動画フレームに使う']], { w: ['20%', '80%'], sm: 1 }) + '</div></div>';
+      } },
+    /* 10 */
+    { id: 'b-evm', grp: '方式', icon: 'calc', title: '5D・EVMの計算方式', steps: [6, 7],
+      lead: 'EVMの式は5D EVM Twin と同じものを使い、<b>PVは有効な基準線版</b>から、<b>ACは原価システムの実績＋コミット＋労務推定</b>から求めます。金額の内部単位は百万円、表示は億円（小数2桁）です。',
+      pts: ['PVは「施工区分×月」のPV行（BaselinePV）を合計して求めます（指摘08）。', '共通費は区分外。EV・PVは区分の合計に比例して加えます。', 'ACは承認済みの出来形と原価の取り込み値から計算し、却下で必ず戻ります（指摘10）。'],
+      trace: [['req', 'r-fop', 'REQ 10 EVM・判定'], ['dd', 'd-evm', 'DD-09 EVM計算エンジン'], ['dd', 'd-pv', 'DD-08 按分・PV']],
+      body: function () {
+        var F = [['PV', '計画出来高', 'Σ 有効版の BaselinePV(区分, 月≤T) ＋ 共通費 × PV<sub>区分</sub> / BAC<sub>区分</sub>'], ['EV', '出来高', 'Σ 区分予算 × EV率（EV規則で算出）＋ 共通費 × EV<sub>区分</sub> / BAC<sub>区分</sub>'], ['AC', '原価', 'Σ 工種別（実績 ＋ コミット ＋ 労務推定）＋ 共通費の原価'], ['CV / SV', '差異', 'CV = EV − AC　　SV = EV − PV'], ['CPI / SPI', '効率', 'CPI = EV ÷ AC　　SPI = EV ÷ PV'], ['EAC', '着地見込み', '楽観 = AC + (BAC − EV)　標準 = BAC ÷ CPI　悲観 = AC + (BAC − EV) ÷ (CPI × SPI)'], ['TCPI', '残りに要る効率', '(BAC − EV) ÷ (BAC − AC)'], ['VAC', '着地の差', 'BAC − EAC（標準）']];
+        return '<div class="row" style="flex:1 1 auto">' +
+          '<div class="card st" style="flex:1.45 1 0"><h3>' + ic('calc') + '指標と式</h3>' + H.tbl(['指標', '意味', '式'], F.map(function (f) { return ['<b class="mono" style="color:var(--dc)">' + f[0] + '</b>', f[1], '<span class="mono" style="font-size:11.3px">' + f[2] + '</span>']; }), { w: ['15%', '17%', '68%'] }) + '</div>' +
+          '<div class="col" style="flex:1 1 0">' +
+          H.card({ t: 'EV率（EV規則ごと）', i: 'sliders', body: H.tbl(['規則', 'EV率'], [['数量比率', '承認済み出来形数量 ÷ 区分数量（上限100%）'], ['0/100', '完了で100%、それ以外0%'], ['50/50', '着手で50%、完了で100%']], { w: ['32%', '68%'], sm: 1 }) }) +
+          H.card({ t: '按分とPV', i: 'link', body: H.ul(['科目→区分：延長比または数量比、科目ごとに合計100%', '区分PV(月) = 区分予算 × 計画進捗(月)', '計画進捗：工程の開始〜終了で直線（第2段階で山積みも）', '共通費（区分外）はPV・EVとも区分合計に比例']) }) +
+          H.call('丸め：内部は百万円の倍精度で計算し、表示時に億円の小数2桁へ四捨五入。指標（CPI等）は小数2桁。', '', 'hash') + '</div></div>';
+      } },
+    /* 11 */
+    { id: 'b-judge', grp: '方式', icon: 'flag', title: '判定・対策・再ベースラインの方式', steps: [7],
+      lead: '判定は3段階で、<b>理由（どの指標がどの閾値を外れたか）</b>を必ず添えます。再ベースラインは実績期間をEVで固定し、残工事だけを配り直します。',
+      pts: ['判定は最も重いレベルを採用し、該当した理由をすべて表示します。', '再ベースラインでも総額BACと完了予定は変えません。v1は保管します。', '対策は「原因・対策・責任者・期限・決定」を記録し、判定の画面から追えます。'],
+      trace: [['req', 'r-fop', 'REQ 10 判定・対策'], ['dd', 'd-judge', 'DD-10 判定ロジック'], ['ui', 'u-prog', 'UI-11 出来形確定・対策画面']],
+      body: function () {
+        return '<div class="g g3" style="flex:0 0 auto">' +
+          [['要対策', 'var(--red)', ['CPI または SPI が 0.90 未満', '標準EAC が BAC の 5% 超', 'TCPI が 1.10 超'], 'alert'], ['注意', 'var(--amb)', ['CPI または SPI が 0.95 未満', '標準EAC が BAC を 0.5% 超', 'TCPI が 1.02 超'], 'eye'], ['良好', 'var(--grn)', ['上のどれにも当たらない', '理由欄には満たしている条件を表示'], 'checkc']].map(function (j) { return H.lane({ c: j[1], i: j[3], t: j[0], s: '判定レベル', body: H.ul(j[2], 'next', j[1]) }); }).join('') + '</div>' +
+          '<div class="row" style="flex:1 1 auto">' +
+          '<div class="card st" style="flex:1.2 1 0"><h3>' + ic('branch') + '再ベースライン（v2）の配り直し</h3><svg class="dg" viewBox="0 0 470 180" style="width:100%;height:150px">' + [24, 52, 18, 20, 22, 30, 26, 80, 118, 110, 64, 36].map(function (v, i) { var v2 = i < 6 ? [20, 44, 15, 16, 18, 24][i] : [40, 98, 138, 128, 80, 52][i - 6]; return '<rect x="' + (18 + i * 37) + '" y="' + (150 - v) + '" width="14" height="' + v + '" fill="#C3D8EA" rx="2"/><rect x="' + (33 + i * 37) + '" y="' + (150 - v2) + '" width="14" height="' + v2 + '" fill="' + (i < 6 ? '#6FA6D6' : '#2B78C5') + '" rx="2" class="st" style="animation-delay:' + (0.3 + i * 0.05) + 's"/>'; }).join('') + '<line x1="238" y1="5" x2="238" y2="150" stroke="#C97A00" stroke-dasharray="4 3"/><text x="242" y="16" font-size="10.5" fill="#C97A00">基準日（9月末）</text><text x="20" y="168" font-size="10.5" fill="#557087">実績期間：EVで固定</text><text x="250" y="168" font-size="10.5" fill="#557087">残工事 BAC−EV を後ろ寄せに配分</text></svg></div>' +
+          '<div class="card st" style="flex:1 1 0"><h3>' + ic('calc') + '配り直しの重み</h3><p>月 m（基準日Tより後）の重み：</p><div class="mono" style="margin:8px 0;padding:8px;border-radius:8px;background:var(--s1);font-size:12px">w<sub>m</sub> = max(PV<sub>v1</sub>(m), 1%×BAC) × (1 + 0.12 × (m − T))</div><p>v2(m) = (BAC − EV) × w<sub>m</sub> ÷ Σw。係数 0.12 は設定値（WGで合意）。</p>' + H.call('有効化すると以後のPV・SPIは v2 で計算し、v1との比較線を推移グラフに残します。', 'ok') + '</div></div>';
+      } },
+    /* 12 */
+    { id: 'b-ver', grp: '統制', icon: 'archive', title: '版管理・CDEの状態・監査の方式', steps: [4, 6, 7],
+      lead: 'モデル版（M）と基準線版（v）を<b>別々に</b>管理し、どちらもCDEの4状態を持ちます。監査ログは追記のみで、1件ごとに前のレコードのハッシュを含めて改ざんを検知します。',
+      pts: ['M は確定（Review）で上がり、v は承認（Linker5D）で上がります。', 'どの基準線版がどのモデル版から作られたかを必ず記録します。', 'ログの検証は画面から実行でき、連鎖が切れた位置を示します。'],
+      trace: [['req', 'r-sec', 'REQ 14 セキュリティ・統制'], ['dd', 'd-audit', 'DD-13 監査ログ'], ['dd', 'd-state', 'DD-11 状態遷移']],
+      body: function () {
+        var st = [['作業中', '#8FA4B8', 60], ['共有', '#2B78C5', 280], ['公開', '#1F9D63', 500], ['保管', '#6A4FC8', 720]];
+        var s = '<svg class="dg" viewBox="0 0 900 170" style="width:100%;height:160px">' + st.map(function (x, i) { return '<g class="st"><rect x="' + (x[2] - 70) + '" y="40" width="160" height="56" rx="12" fill="#fff" stroke="' + x[1] + '" stroke-width="2"/><text x="' + (x[2] + 10) + '" y="74" text-anchor="middle" font-size="15" font-weight="700" fill="' + x[1] + '">' + x[0] + '</text></g>' + (i ? '<path d="M' + (st[i - 1][2] + 92) + ' 68 H' + (x[2] - 72) + '" stroke="' + x[1] + '" stroke-width="2.2" class="flowln"/>' : ''); }).join('') +
+          '<text x="190" y="30" text-anchor="middle" font-size="11" fill="#557087">確定（M2）</text><text x="410" y="30" text-anchor="middle" font-size="11" fill="#557087">基準線を承認（v1）</text><text x="630" y="30" text-anchor="middle" font-size="11" fill="#557087">新しい版が公開されたら</text><text x="80" y="122" text-anchor="middle" font-size="11" fill="#557087">取り込み・M1</text><text x="300" y="122" text-anchor="middle" font-size="11" fill="#557087">M2・4D</text><text x="520" y="122" text-anchor="middle" font-size="11" fill="#557087">v1・スナップショット</text><text x="740" y="122" text-anchor="middle" font-size="11" fill="#557087">M1・旧v・ログ</text></svg>';
+        return '<div class="card st" style="flex:0 0 auto"><h3>' + ic('archive') + 'CDEの4状態と遷移</h3>' + s + '</div>' +
+          '<div class="row" style="flex:1 1 auto">' +
+          '<div class="card st" style="flex:1"><h3>' + ic('branch') + '版の関係</h3>' + H.tbl(['版', '上がるとき', '記録する内容'], [['モデル M', '担当者の確定（M05）', '確定者・日時・要確認件数・修正件数・差分'], ['基準線 v', '承認者の承認（M09）', 'BAC・月別PV・EV規則・元のモデル版・承認者'], ['スキーマ', 'JSON形式の変更', '<code>d25/1.0</code> など。読込時に移行処理']], { w: ['18%', '30%', '52%'], sm: 1 }) + '</div>' +
+          '<div class="card st" style="flex:1"><h3>' + ic('shield') + '監査ログの連鎖</h3><svg class="dg" viewBox="0 0 420 120" style="width:100%;height:110px">' + [0, 1, 2].map(function (i) { var x = 10 + i * 140; return '<g class="st" style="animation-delay:' + (0.2 + i * 0.2) + 's"><rect x="' + x + '" y="20" width="118" height="70" rx="8" fill="#fff" stroke="#C2362A"/><text x="' + (x + 10) + '" y="40" font-size="11" class="mono" fill="#12304A">seq ' + (126 + i) + '</text><text x="' + (x + 10) + '" y="58" font-size="10" class="mono" fill="#557087">prev: ' + ['9f2c…', 'a41d…', '7be0…'][i] + '</text><text x="' + (x + 10) + '" y="76" font-size="10" class="mono" fill="#C2362A">hash: ' + ['a41d…', '7be0…', 'c93a…'][i] + '</text></g>' + (i ? '<path d="M' + (x - 22) + ' 55 H' + (x - 2) + '" stroke="#C2362A" stroke-width="2" class="flowln"/>' : ''); }).join('') + '</svg><div class="sub">hash = SHA-256(prevHash ＋ 正規化したレコード)。書き換えると以降の連鎖が切れる</div></div></div>';
+      } },
+    /* 13 */
+    { id: 'b-if', grp: '統制', icon: 'plug', title: '外部インターフェース', steps: [1, 5, 6, 7],
+      lead: '第1段階のやり取りは<b>すべてファイル</b>です。第2段階でAPI・サインイン・原価システム連携を加えます。入出力の形式は版を持ち、変わっても読めるようにします。',
+      pts: ['入力4種（図面・工程表・内訳書・現場JSON）、出力5種（JSON・MP4/WebM・PNG・SVG・HTML）。', '文字コードは UTF-8 と Shift_JIS を自動判定します。', '第2段階の連携先：Entra ID、原価システム、CDE／MCIP、Blender描画。'],
+      trace: [['dd', 'd-dxf', 'DD-04 取り込みパーサ'], ['dd', 'd-schema', 'DD-02 JSONスキーマ'], ['req', 'r-fin', 'REQ 06 取り込み']],
+      body: function () {
+        return '<div class="row" style="flex:1 1 auto">' +
+          '<div class="card st" style="flex:1.3 1 0"><h3>' + ic('download') + 'ファイル入出力（第1段階）</h3>' + H.tbl(['方向', '種類', '形式', '主な内容'], [['入力', '図面', 'DXF（ASCII, R12〜）', 'LINE・LWPOLYLINE・POLYLINE・TEXT・MTEXT・LAYER'], ['入力', '工程表', 'CSV（UTF-8／Shift_JIS）', '工種コード・工種名・工区・測点・開始日・終了日'], ['入力', '実行予算内訳書', 'CSV／Excel（.xlsx）', '科目コード・科目名・金額・数量・単位・摘要'], ['入力', '原価（PoC）', 'CSV', '工種コード・月・実績・コミット・労務推定'], ['入出力', '現場一式', 'JSON（d25/1.x）', '施工区分・形状・工程・予算・基準線・出来形・ログ'], ['出力', '4D動画', 'MP4（不可ならWebM）', '1280×720・月ごと750ms'], ['出力', '画像', 'PNG／SVG', 'その月の4D・5D表示'], ['出力', '配布', 'HTML', '自身のHTML（単体で動く）']].map(function (r) { return ['<span class="tag ' + (r[0] === '出力' ? 'dc' : '') + '">' + r[0] + '</span>', '<b>' + r[1] + '</b>', '<span class="mono" style="font-size:11px">' + r[2] + '</span>', r[3]]; }), { w: ['12%', '18%', '25%', '45%'], sm: 1 }) + '</div>' +
+          '<div class="col" style="flex:1 1 0">' +
+          H.card({ t: '第2段階の連携', i: 'cloud', c: 'var(--pri)', body: H.tbl(['相手', '方式'], [['Entra ID', 'OpenID Connect でサインイン、グループで権限'], ['原価システム', '日次CSV または API（実績・コミット）'], ['CDE／MCIP', '確定版・基準線・ログを版つきで保管'], ['Blender', 'サーバ側で4Dを高画質描画（GPU）']], { w: ['32%', '68%'], sm: 1 }) }) +
+          H.call('読めない形式（DWG・SXF）は外部ツールでDXFに変換してから読みます。変換ツールはライセンスを確認して使います。', 'warn') + '</div></div>';
+      } },
+    /* 14 */
+    { id: 'b-sec', grp: '統制', icon: 'lock', title: 'セキュリティと権限の設計', steps: [4, 6, 7],
+      lead: '第1段階はサインインがないため、<b>役割の選択と二者確認の検査</b>を画面で行い、記録に残します。第2段階でEntra IDのグループに置き換え、サーバ側で強制します。',
+      pts: ['同じ人（役割名＋氏名）が起票と承認をしようとしたら、承認ボタンを無効にします。', '原価の金額表示は役割で切り替えます（閲覧者は集計値のみ）。', '通信なしを保証するため、画面にネットワークを使うAPIを組み込みません。'],
+      trace: [['req', 'r-sec', 'REQ 14 セキュリティ・統制'], ['req', 'r-actor', 'REQ 04 利用者と役割'], ['dd', 'd-state', 'DD-11 状態遷移']],
+      body: function () {
+        return '<div class="g g3" style="flex:0 0 auto">' +
+          H.lane({ c: 'var(--red)', i: 'offline', t: '端末の外に出さない', s: '第1段階', body: H.ul(['fetch・XHR・WebSocket を使わない', '外部CDN・フォントを読まない（同梱）', '区分Dを外部AIへ入力しない', 'CSP：connect-src \'none\' を指定'], 'lock', 'var(--red)') }) +
+          H.lane({ c: 'var(--vio)', i: 'users', t: '二者確認', s: '第1段階は画面で検査', body: H.ul(['起票者と承認者の一致を検査', '承認・却下・確定に役割を必須', '役割の切替もログに残す', '第2段階はサーバで強制'], 'check', 'var(--vio)') }) +
+          H.lane({ c: 'var(--pri)', i: 'key', t: 'サインインと権限', s: '第2段階', body: H.ul(['Entra ID（OIDC）でサインイン', '現場ごとのグループで権限', '原価の閲覧範囲を役割で限定', 'AX 14 認証・認可設計書に従う'], 'check', 'var(--pri)') }) + '</div>' +
+          '<div class="card st" style="flex:1 1 auto"><h3>' + ic('grid') + '画面と操作の権限（◎ 可　△ 集計のみ　— 不可）</h3>' + H.tbl(['画面・操作', '現場担当', '承認者', '工務・原価', 'DX推進', '閲覧者'], [['SCR-01 取り込み・AI確認', '◎', '◎', '◎（予算）', '◎', '—'], ['SCR-01 モデル版の確定', '—', '◎', '—', '—', '—'], ['SCR-01 基準線の作成・承認', '—', '◎', '◎（作成のみ）', '—', '—'], ['SCR-03 原価の金額表示', '△', '◎', '◎', '◎', '△'], ['SCR-04 起票／承認', '◎／—', '—／◎', '—', '—', '—'], ['SCR-05 対策・再ベースライン', '—', '◎', '◎（作成のみ）', '—', '—'], ['SCR-07 監査ログ・連鎖の検証', '◎', '◎', '◎', '◎', '—']], { w: ['32%', '13%', '13%', '16%', '13%', '13%'], sm: 1, cl: [0, 'c', 'c', 'c', 'c', 'c'] }) + '</div>';
+      } },
+    /* 15 */
+    { id: 'b-nfr', grp: '統制', icon: 'sliders', title: '非機能の設計', steps: [],
+      lead: '性能の目標（REQ-N-03）を、<b>重い処理を画面の外（Web Worker）へ逃がす</b>ことと、計算結果のキャッシュで満たします。容量は形状の簡略化とスナップショットの要約で抑えます。',
+      pts: ['DXFの解析・数量計算は Web Worker で行い、画面を止めません。', '3D表示はインスタンス描画、離れた要素は簡略表示にします。', 'スナップショットは日次の要約値のみ保存し、明細は承認時だけ持ちます。'],
+      trace: [['req', 'r-nfr', 'REQ 13 非機能要件'], ['dd', 'd-test', 'DD-15 テスト設計（性能）'], ['ui', 'u-layout', 'UI-02 画面レイアウト']],
+      body: function () {
+        var T = [['性能', 'Web Worker で解析・数量、計算のキャッシュ（入力の版が同じなら再利用）、three.js のインスタンス描画、表示中の月だけ描き直す', 'N-03'], ['容量', '形状は断面＋延長で持ち頂点を展開しない、スナップショットは要約値（区分明細は承認時のみ）、JSONは圧縮保存も選べる', 'N-04'], ['画面', '1600×900の論理座標で描き、ウィンドウに合わせて拡大縮小。足りない縦横はレイアウトを広げる', 'N-05'], ['信頼性', 'IndexedDB に1分ごと・操作ごとに自動保存（作業中のみ）。読込時にスキーマ検証と移行', 'N-08'], ['保守性', '名前空間 D25.* でモジュール分割、three.js r160 を版固定で同梱、LICENSE を画面から表示', 'N-10'], ['アクセシビリティ', 'コントラスト4.5:1、状態は色＋文字＋記号、prefers-reduced-motion で動きを止める', 'N-07']];
+        return '<div class="card st" style="flex:1 1 auto">' + H.tbl(['観点', '設計', '要件'], T.map(function (t) { return ['<b>' + t[0] + '</b>', t[1], H.rid('REQ-' + t[2], 'n')]; }), { w: ['14%', '72%', '14%'] }) + '</div>' +
+          '<div class="g g4" style="flex:0 0 auto">' + H.kpi({ i: 'cpu', v: 2, u: '本', l: 'Web Worker（解析・計算）', c: 'var(--teal)' }) + H.kpi({ i: 'db', v: 50, u: 'MB', l: '1現場のJSON上限', c: 'var(--pri)' }) + H.kpi({ i: 'clock', v: 60, u: '秒', l: '自動保存の間隔（最大）', c: 'var(--vio)' }) + H.kpi({ i: 'monitor', v: 1600, u: 'px', l: '論理幅（全画面に合わせる）', c: 'var(--amb)' }) + '</div>';
+      } },
+    /* 16 */
+    { id: 'b-adr', grp: '統制', icon: 'scale', title: '設計判断（ADR）と検証10件への対応', steps: [1, 3, 4, 5, 6, 7],
+      lead: '迷った設計は<b>ADR（設計判断記録）</b>として残します。検証で見つかった10件は、すべてどの設計で直すかを決めました。',
+      pts: ['ADRは「状況・判断・理由・影響」の4項目で、AX 09 のテンプレートに従います。', '10件はすべて第1段階で直し、DD-15 の受入テストで確認します。', '判断を変えるときは新しいADRを追加し、古いものは「置き換え済み」にします。'],
+      trace: [['req', 'r-issue', 'REQ 03 検証10件'], ['dd', 'd-test', 'DD-15 テスト設計'], ['bd', 'b-ver', 'BD-12 版管理']],
+      body: function () {
+        var A = [['ADR-01', '3D描画は three.js を標準、SVGを補助', 'PoC資産と性能。印刷・動画・サムネイルはSVGが軽い'], ['ADR-02', '受け渡しはJSON（施工区分ID）、IFCは第3段階', '第1段階で書き出し器を持つと重い。IDは今から付ける'], ['ADR-03', '確信度は3帯（85%／50%）、値は設定可能', 'PoCとTwinの基準の違いを解消'], ['ADR-04', 'SXFはDXFに変換して読む', '扱えるライブラリが少ない'], ['ADR-05', '動画はMP4優先・WebM代替', 'ブラウザの対応差に合わせる']];
+        var X = [['01', '数量・予算・原価を範囲に', 'BD-08・10'], ['02', '施工区分で3Dを分割', 'BD-08'], ['03', '数量を出す', 'BD-08'], ['04', '確認者・日時を記録', 'BD-12'], ['05', 'しきい値を3帯に統一', 'ADR-03'], ['06', 'JSONで受け渡し', 'ADR-02'], ['07', '動画・SXFの扱いを統一', 'ADR-04・05'], ['08', '基準線版をPVに反映', 'BD-10'], ['09', 'スナップショットで推移', 'BD-04・12'], ['10', '却下で出来形とACを戻す', 'BD-10']];
+        return '<div class="row" style="flex:1 1 auto">' +
+          '<div class="card st" style="flex:1.1 1 0"><h3>' + ic('scale') + '設計判断（ADR）</h3>' + H.tbl(['ID', '判断', '理由'], A.map(function (a) { return ['<span class="rid b">' + a[0] + '</span>', '<b>' + a[1] + '</b>', a[2]]; }), { w: ['18%', '44%', '38%'], sm: 1 }) + '</div>' +
+          '<div class="card st" style="flex:1 1 0"><h3>' + ic('checkc') + '検証10件の直し方<span class="r">すべて第1段階</span></h3>' + H.tbl(['No', '直し方', '設計'], X.map(function (x) { return ['<span class="rid">' + x[0] + '</span>', x[1], '<span class="mono sub">' + x[2] + '</span>']; }), { w: ['14%', '56%', '30%'], sm: 1 }) + '</div></div>';
+      } }
+  ]
+};
+
+/* ===== 実行部（4文書共通） ===== */
+(function () {
+  'use strict';
+  var D = DOC, CH = D.chapters, me = DOCS[D.key], cur = 0, seen = {}, auto = null, autoT0 = 0, AUTO_MS = 14000;
+  var root = document.documentElement.style;
+  root.setProperty('--dc', me.c[0]); root.setProperty('--dc2', me.c[1]); root.setProperty('--dcd', me.c[2]);
+
+  /* fit：1600x900 を基準に、余白なく画面全体へ */
+  var stage = $('#stage');
+  function fit() { var W = window.innerWidth, Hh = window.innerHeight, s = Math.min(W / 1600, Hh / 900); stage.style.width = (W / s) + 'px'; stage.style.height = (Hh / s) + 'px'; stage.style.transform = 'scale(' + s + ')'; }
+  window.addEventListener('resize', fit); fit();
+
+  /* header */
+  $('#logoIc').setAttribute('href', '#i-' + me.icon);
+  $('#docName').textContent = me.n; $('#docSub').textContent = D.sub; $('#docVer').textContent = D.ver;
+  $('#crDoc').textContent = me.n + ' ' + D.ver;
+  $('#rDoc').textContent = me.n + ' ' + D.ver; $('#rId').textContent = D.id;
+  $('#navCnt').textContent = CH.length + ' 章';
+  document.title = 'Drawing-to-5D ' + me.n + ' ' + D.ver;
+
+  /* nav + pages */
+  var nav = [], lastG = null, main = $('#main');
+  CH.forEach(function (c, i) {
+    if (c.grp !== lastG) { nav.push('<div class="ngrp">' + esc(c.grp) + '</div>'); lastG = c.grp; }
+    nav.push('<button class="nv" data-i="' + i + '"><span class="no">' + pad(i + 1) + '</span>' + ic(c.icon) + '<span class="t">' + esc(c.nav || c.title.split(' — ')[0]) + '</span></button>');
+    var sec = document.createElement('section');
+    sec.className = 'page'; sec.id = c.id;
+    sec.innerHTML = '<div class="ph"><span class="pic">' + ic(c.icon, 'lg') + '</span><div><div class="k">CHAPTER ' + pad(i + 1) + ' · ' + esc(c.grp) + '</div><h2>' + c.title + '</h2></div></div>' + (c.lead ? '<p class="lead">' + c.lead + '</p>' : '') + '<div class="pb">' + c.body() + '</div>';
+    main.appendChild(sec);
+    $$('.st', sec).forEach(function (el, k) { if (!el.style.animationDelay) el.style.animationDelay = (0.06 + k * 0.045).toFixed(2) + 's'; });
+    $$('tbody tr', sec).forEach(function (tr, k) { tr.style.animationDelay = (0.15 + k * 0.035).toFixed(2) + 's'; });
+  });
+  $('#nav').innerHTML = nav.join('');
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+  /* docset */
+  $('#docset').innerHTML = ['req', 'bd', 'dd', 'ui'].map(function (k) { var d = DOCS[k]; return '<a href="' + encodeURI(d.file) + '" class="' + (k === D.key ? 'on' : '') + '" style="' + (k === D.key ? '' : 'color:' + d.c[1]) + '">' + ic(d.icon) + '<span>' + d.n + '</span></a>'; }).join('');
+  $('#steps7').innerHTML = STEPS7.map(function (s, i) { return '<div class="s7" data-s="' + (i + 1) + '"><span class="n">' + (i + 1) + '</span><span style="display:flex;align-items:center;gap:6px">' + ic(s[1], 'xs') + s[0] + '</span><span style="font-size:10px">' + s[2] + '</span></div>'; }).join('');
+
+  function countUp(rootEl) {
+    $$('[data-count]', rootEl).forEach(function (el) {
+      var to = parseFloat(el.dataset.count), dec = (el.dataset.count.split('.')[1] || '').length, t0 = null;
+      if (RM) { el.textContent = to.toFixed(dec); return; }
+      (function step(ts) { if (!t0) t0 = ts || performance.now(); var p = Math.min(1, ((ts || performance.now()) - t0) / 1000), e = 1 - Math.pow(1 - p, 3); el.textContent = (to * e).toFixed(dec); if (p < 1) requestAnimationFrame(step); })();
+    });
+  }
+  function fillBars(rootEl) {
+    $$('[data-w]', rootEl).forEach(function (el) { el.style.width = '0'; });
+    setTimeout(function () { $$('[data-w]', rootEl).forEach(function (el) { el.style.width = el.dataset.w + '%'; }); }, 60);
+  }
+  function showPts() {
+    var c = CH[cur];
+    $('#pts').style.display = ''; $('#dtl').classList.remove('on'); $('#rBack').style.display = 'none'; $('#rHdT').textContent = 'この章の要点';
+    $('#pts').innerHTML = (c.pts || []).map(function (p, i) { return '<div class="pt" style="animation-delay:' + (0.1 + i * 0.08) + 's"><span class="n">' + (i + 1) + '</span><span>' + p + '</span></div>'; }).join('');
+  }
+  function show(i, noHash) {
+    i = Math.max(0, Math.min(CH.length - 1, i)); cur = i; seen[i] = 1;
+    var c = CH[i];
+    $$('.page', main).forEach(function (p, k) { p.classList.toggle('on', k === i); });
+    $$('.nv').forEach(function (b) { var k = +b.dataset.i; b.classList.toggle('on', k === i); b.classList.toggle('seen', !!seen[k]); if (k === i) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    $('#crCh').textContent = pad(i + 1) + ' ' + c.title.replace(/<[^>]+>/g, '');
+    $('#pgc').innerHTML = pad(i + 1) + '<small> / ' + pad(CH.length) + '</small>';
+    var pct = Math.round((i + 1) / CH.length * 100);
+    $('#progTxt').textContent = pad(i + 1) + '/' + pad(CH.length); $('#progBar').style.width = pct + '%';
+    $('#rRing').style.strokeDashoffset = 138 * (1 - pct / 100); $('#rPct').textContent = pct + '%';
+    $('#rCh').textContent = 'CH ' + pad(i + 1) + ' · ' + c.grp;
+    showPts();
+    $$('.s7').forEach(function (s) { s.classList.toggle('on', (c.steps || []).indexOf(+s.dataset.s) >= 0); });
+    $('#trace').innerHTML = (c.trace || []).map(function (t) { var d = DOCS[t[0]]; return '<a href="' + encodeURI(d.file) + '#' + t[1] + '"><span class="rid ' + d.cls + '">' + d.s + '</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(t[2]) + '</span>' + ic('next', 'xs') + '</a>'; }).join('') || '<span class="sub">—</span>';
+    var pg = $$('.page', main)[i]; countUp(pg); fillBars(pg);
+    if (!noHash && history.replaceState) history.replaceState(null, '', '#' + c.id);
+    if (auto) autoT0 = performance.now();
+  }
+  $('#nav').addEventListener('click', function (e) { var b = e.target.closest('.nv'); if (b) show(+b.dataset.i); });
+  $('#bPrev').addEventListener('click', function () { show(cur - 1); });
+  $('#bNext').addEventListener('click', function () { show(cur + 1); });
+  document.addEventListener('keydown', function (e) {
+    if (e.target.closest('input,textarea,select')) return;
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') { show(cur + 1); e.preventDefault(); }
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') { show(cur - 1); e.preventDefault(); }
+    if (e.key === 'Home') show(0); if (e.key === 'End') show(CH.length - 1);
+  });
+  main.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-dt]'); if (!t) return;
+    $('#pts').style.display = 'none'; $('#rHdT').textContent = '選択した項目'; $('#rBack').style.display = '';
+    var d = $('#dtl'); d.classList.remove('on'); void d.offsetWidth; d.classList.add('on');
+    $('#dtlT').textContent = t.dataset.dt; $('#dtlD').innerHTML = esc(t.dataset.dd).replace(/\n/g, '<br>');
+  });
+  $('#rBack').addEventListener('click', showPts);
+
+  /* auto advance */
+  function stopAuto() { auto = null; $('#autoIc').setAttribute('href', '#i-play'); $('#bAuto').classList.remove('on'); $('#autoRing circle').style.strokeDashoffset = 113; }
+  $('#bAuto').addEventListener('click', function () {
+    if (auto) { stopAuto(); return; }
+    auto = 1; autoT0 = performance.now(); $('#autoIc').setAttribute('href', '#i-pause'); $('#bAuto').classList.add('on');
+    (function loop() {
+      if (!auto) return;
+      var p = (performance.now() - autoT0) / AUTO_MS;
+      $('#autoRing circle').style.strokeDashoffset = 113 * (1 - Math.min(1, p));
+      if (p >= 1) { if (cur >= CH.length - 1) { stopAuto(); return; } show(cur + 1); }
+      requestAnimationFrame(loop);
+    })();
+  });
+  $('#bPrint').addEventListener('click', function () { toast('全章を印刷します（A4横・1章1ページ）', 'print'); setTimeout(function () { window.print(); }, 400); });
+  function toast(m, icn) { var d = document.createElement('div'); d.className = 'tst'; d.innerHTML = ic(icn || 'checkc', '') + '<span>' + esc(m) + '</span>'; $('#toast').appendChild(d); setTimeout(function () { d.classList.add('out'); setTimeout(function () { d.remove(); }, 350); }, 2400); }
+
+  var h = location.hash.replace('#', ''), start = 0;
+  CH.forEach(function (c, k) { if (c.id === h) start = k; });
+  show(start, true);
+  window.addEventListener('hashchange', function () { var hh = location.hash.replace('#', ''); CH.forEach(function (c, k) { if (c.id === hh && k !== cur) show(k, true); }); });
+})();
+
+</script>
+</body>
+</html>

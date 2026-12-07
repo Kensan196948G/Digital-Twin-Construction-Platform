@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { AuditEntryDto } from '../../shared/types';
 import { api } from '../api';
 import { useApiData } from '../hooks';
@@ -28,6 +29,7 @@ export function AuditPage({ project }: { project: ProjectLite }) {
     () => api.audit(project.id),
     [project.id],
   );
+  const [page, setPage] = useState(0);
 
   const header = (
     <PageHeader
@@ -63,8 +65,13 @@ export function AuditPage({ project }: { project: ProjectLite }) {
 
   if (!data) return <>{header}</>;
 
+  const pageSize = 8;
+  const pageCount = Math.max(1, Math.ceil(data.entries.length / pageSize));
+  const current = Math.min(page, pageCount - 1);
+  const visible = data.entries.slice(current * pageSize, current * pageSize + pageSize);
+
   return (
-    <>
+    <div className="page data-page">
       {header}
       <div className="card table-card">
         {data.entries.length === 0 ? (
@@ -85,7 +92,7 @@ export function AuditPage({ project }: { project: ProjectLite }) {
               </tr>
             </thead>
             <tbody>
-              {data.entries.map((entry) => (
+              {visible.map((entry) => (
                 <tr key={entry.id}>
                   <td className="num">{formatDateTime(entry.createdAt)}</td>
                   <td>
@@ -113,10 +120,27 @@ export function AuditPage({ project }: { project: ProjectLite }) {
           </table>
         )}
       </div>
-      <div className="note" style={{ marginTop: 12 }}>
+      <div className="pager">
+        <span>
+          {current + 1} / {pageCount} ページ ・ {data.entries.length}件
+        </span>
+        <div className="btn-row">
+          <button type="button" disabled={current === 0} onClick={() => setPage(current - 1)}>
+            前へ
+          </button>
+          <button
+            type="button"
+            disabled={current >= pageCount - 1}
+            onClick={() => setPage(current + 1)}
+          >
+            次へ
+          </button>
+        </div>
+      </div>
+      <div className="note" style={{ marginTop: 0 }}>
         <Icon name="shield" size={12} />{' '}
         MVPではアプリからの追記のみ。DB権限による改ざん防止（WORM）はBacklogです。
       </div>
-    </>
+    </div>
   );
 }

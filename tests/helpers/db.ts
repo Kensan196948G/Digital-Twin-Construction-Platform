@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Db, DbHandle } from '../../src/server/store/types';
 import { createPgDb } from '../../src/server/store/pg';
@@ -6,22 +6,33 @@ import { createSqliteDb } from '../../src/server/store/sqlite';
 import { createD1Db } from '../../src/server/store/d1';
 import { FakeD1Database } from './fake-d1';
 
-export function migrationStatements(): string[] {
-  const sql = readFileSync(join(process.cwd(), 'db', 'migrations', '001_initial.sql'), 'utf8');
-  return sql
-    .split(/;\s*\n/)
-    .map((statement) => statement.trim())
-    .filter((statement) => statement.length > 0)
-    .map((statement) => `${statement};`);
+export function migrationFiles(): Array<{ version: string; statements: string[] }> {
+  const dir = join(process.cwd(), 'db', 'migrations');
+  return readdirSync(dir)
+    .filter((file) => file.endsWith('.sql'))
+    .sort()
+    .map((file) => {
+      const sql = readFileSync(join(dir, file), 'utf8');
+      return {
+        version: file.replace(/\.sql$/, ''),
+        statements: sql
+          .split(/;\s*\n/)
+          .map((statement) => statement.trim())
+          .filter((statement) => statement.length > 0)
+          .map((statement) => `${statement};`),
+      };
+    });
 }
 
 export async function migrate(db: Db): Promise<void> {
-  await db.batch(migrationStatements().map((statement) => ({ sql: statement })));
-  await db.run('INSERT INTO schema_migrations (version, applied_at, note) VALUES (?, ?, ?)', [
-    '001_initial',
-    new Date().toISOString(),
-    'test',
-  ]);
+  for (const file of migrationFiles()) {
+    await db.batch(file.statements.map((statement) => ({ sql: statement })));
+    await db.run('INSERT INTO schema_migrations (version, applied_at, note) VALUES (?, ?, ?)', [
+      file.version,
+      new Date().toISOString(),
+      'test',
+    ]);
+  }
 }
 
 export interface TestDatabase {
