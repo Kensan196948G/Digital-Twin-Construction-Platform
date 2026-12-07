@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/status-MVP%20working-1a7f4b?style=flat-square" alt="status">
-  <img src="https://img.shields.io/badge/tests-53%20passing-1a7f4b?style=flat-square" alt="tests">
+  <img src="https://img.shields.io/badge/tests-187%20passing-1a7f4b?style=flat-square" alt="tests">
   <img src="https://img.shields.io/badge/E2E-25%20steps-1a7f4b?style=flat-square" alt="e2e">
   <img src="https://img.shields.io/badge/runtime-Node%2022%20%2F%20Workers-1f6feb?style=flat-square" alt="runtime">
   <img src="https://img.shields.io/badge/db-PostgreSQL%20%2F%20D1-245b9a?style=flat-square" alt="db">
@@ -108,7 +108,7 @@
 - **うれしいこと**
   - 「ローカルでは動くがPreviewでは動かない」を減らすため、SQL方言を共通部分に限定
   - 失敗したときの復旧手順が README / `docs/deployment.md` にある
-- **このMVPでの制約**: Entra ID SSO、ロール分離、WORM監査、CI/CDは未実装またはブロック中
+- **このMVPでの制約**: Entra ID SSO、WORM監査は未実装（Access 2名限定とadmin/userロールは実装済み、CI は #14 で設定済み）
 
 </details>
 
@@ -147,6 +147,22 @@
 - テスト: `pnpm test:unit`（D25の単体テスト含む）。
 - 公開状況: 第1段階（単一HTML）は <https://evm.mirai-dx-platform.com> で公開中です（承認PR #21。配備した commit は `/version.json` で確認できます）。**認証はありません**（通信なし・架空データのみ）。旧MVP（Hono・DB・認証）の本番化は対象外で、Previewのみです。配備手順は [docs/deployment-d25.md](docs/deployment-d25.md)。
 
+## 🔐 認証とロール（2名限定）
+
+- **Cloudflare Access**（Staging）で許可されたメールだけを通し、アプリ側の `app_users` で `admin` / `user` を判定します。
+- 利用者（`USER_EMAIL`）: ダッシュボード閲覧、完了確定の起票。承認・原価・再ベースライン・監査は不可。
+- 承認者・管理者（`ADMIN_EMAIL`）: 承認/却下、原価、対策、再ベースライン、監査、Seed。
+- 実メールアドレスはリポジトリに保存せず、`ADMIN_EMAIL` / `USER_EMAIL` をSecretで設定します。
+- ローカルは `AUTH_MODE=password` の単一パスワード（管理者として動作）。詳細は [ドメイン/Access設計](docs/cloudflare-domain-access.md)。
+
+## 🖥️ UI（固定ビューポート）
+
+- **左サイドバー固定**（ブランド / 現場 / ナビ / セッション / LIVE時計 / デモ注意）。
+- **右詳細はタブ固定**。ダッシュボードは「サマリー / 原価・着地 / 出来高 / 承認」、進捗は「起票・承認待ち / 最近の起票」、対策は「対策・再ベースライン / 原価 / 履歴」。
+- **ページスクロールなし**（`html/body` と `main` を `overflow:hidden`、コンテンツはビューポート内で切り替え）。部材・監査は8件ずつのページ送り。
+- アイコンとモーション: タブのスライド/発光、KPIのカウントイン、チャートの線描画、判定ドットのパルス、LIVE時計、ブランドの浮遊、行のフェードイン、`prefers-reduced-motion` 対応。
+- 証拠: [固定レイアウト検証](docs/evidence/ui-fixed/)（1440×900 / 1280×800、スクロール0・クリップなし）
+
 ## ✨ できること（実装済み）
 
 |     | 機能                     | 内容                                                                                             |
@@ -160,7 +176,7 @@
 | 🛠️  | **対策・再ベースライン** | 原因・対策・決定・期限の記録、月別PVの変更、v2の有効化、旧版保持                                 |
 | 🗂️  | **監査ログ**             | 起票・承認・却下・原価・対策・再ベースラインを追記                                               |
 | 🎨  | **状態設計**             | Loading / Empty / 入力エラー / 通信エラー / 成功。キーボード操作・ラベル・色だけに依存しない判定 |
-| 🔐  | **最小認証**             | パスワードはSHA-256ハッシュのみ保存、HMAC署名Cookie、同一オリジン、試行制限、fail closed         |
+| 🔐  | **Access認証・2ロール**  | Cloudflare Accessで2名のみ許可。`app_users` で admin/user を判定。ローカルはパスワード           |
 | 🌐  | **2つの実行環境**        | ローカル = Node + PostgreSQL / Preview = Workers + D1。同一API・同一SQL                          |
 
 ---
@@ -171,14 +187,14 @@
   <img src="docs/assets/architecture.svg" alt="構成: Browser → Node+Hono+PostgreSQL（ローカル） / Workers+Hono+D1（Preview）。GitHubとOpenDesignが支える" width="100%">
 </p>
 
-| 層     | ローカル（検証）                           | Preview                            |
-| ------ | ------------------------------------------ | ---------------------------------- |
-| UI     | React 19 + Vite                            | 同じビルドを Workers Assets で配信 |
-| API    | Hono + `@hono/node-server`                 | Hono on Cloudflare Workers         |
-| DB     | PostgreSQL 16                              | Cloudflare D1（SQLite）            |
-| 認証   | 単一利用者パスワード + HMAC Cookie         | 同左（Secrets）                    |
-| 設計   | OpenDesign `tech-utility` + anti-slop lint | —                                  |
-| テスト | Vitest（Unit / Integration）               | Previewスモーク（配備後）          |
+| 層     | ローカル（検証）                           | Preview                                |
+| ------ | ------------------------------------------ | -------------------------------------- |
+| UI     | React 19 + Vite                            | 同じビルドを Workers Assets で配信     |
+| API    | Hono + `@hono/node-server`                 | Hono on Cloudflare Workers             |
+| DB     | PostgreSQL 16                              | Cloudflare D1（SQLite）                |
+| 認証   | 単一利用者パスワード + HMAC Cookie         | Cloudflare Access + `app_users`（2名） |
+| 設計   | OpenDesign `tech-utility` + anti-slop lint | —                                      |
+| テスト | Vitest（Unit / Integration）               | Previewスモーク（配備後）              |
 
 > **設計判断（ADR-0001）**: 構想書の技術選定は「叩き台」で、承認済み実装はありませんでした。MVPの最重要条件は「Cloudflare Previewで主要価値を操作できること」なので、APIをTypeScript（Hono）で実装し、ローカルはPostgreSQL、PreviewはD1としました。FastAPIはWorkersで動かず、ローカルPostgreSQLをインターネットへ公開する選択は避けています。詳細は [docs/architecture.md](docs/legacy-mvp/architecture.md)。
 
@@ -203,6 +219,9 @@ export APP_PASSWORD_SHA256="$(printf '%s' 'your-password' | sha256sum | cut -d' 
 export SESSION_SECRET='(32文字以上のランダム文字列)'
 export APP_ENV=local
 export DEMO_MODE=1
+export AUTH_MODE=password
+export ADMIN_EMAIL='admin@example.com'
+export USER_EMAIL='user@example.com'
 
 # 3) Migration → Seed（架空データ）
 pnpm db:migrate
@@ -231,7 +250,7 @@ pnpm dev:web
 | ESLint                     |  ✅ 0 errors  | `eslint .`                                                                                                                 |
 | Prettier                   |      ✅       | `prettier --check .`                                                                                                       |
 | Unit テスト                |   ✅ 17/17    | `tests/unit/evm.test.ts`                                                                                                   |
-| Integration テスト         |   ✅ 36/36    | PostgreSQL 12 + SQLite 12 + D1アダプタ 12（`tests/integration/api.test.ts`）                                               |
+| Integration テスト         |   ✅ 46/46    | API 36（PostgreSQL・SQLite・D1アダプタ各12）+ Access/JWT 10（`tests/integration/`）                                        |
 | Production build           |      ✅       | Vite + esbuild（`dist/`）                                                                                                  |
 | Secret scan                | ✅ 0 findings | `scripts/secret-scan.mjs`                                                                                                  |
 | 実ブラウザ E2E             | ✅ 25ステップ | Chrome + Playwright、[スクリーンショット](docs/evidence/e2e/)                                                              |
@@ -249,7 +268,7 @@ pnpm dev:web
 - ✅ **Cloudflare Preview配備**: 旧MVPは `evm-stg` に Cloudflare Access 保護付きで配備されています（未認証アクセスが Access ログインへ 302 になることを確認）。Preview上の主要業務フローの実動作確認は **未実施**です。
 - ✅ **GitHub Actions CI**: `.github/workflows/ci.yml`（#14）で `verify` が動き、`main` の必須チェックになっています。`build:d25` は CI の検査に未追加です（`.github/workflows/**` は承認PRの対象）。
 - 🎨 **OpenDesign**: デーモン（7456）が `ECONNREFUSED` のため、フルのartifact生成・登録は未実行です。design direction（`tech-utility`）と、導入済みパッケージの anti-slop linter を直接使って設計・検査しました。
-- 🔐 **認証**: 単一利用者のパスワード。Entra ID SSO・多要素認証・ロール分離は未実装。
+- 🔐 **認証**: ローカルは単一利用者のパスワード。Staging は Cloudflare Access（JWT 検証）と admin/user ロール。Entra ID SSO・多要素認証は未実装。
 - 🧱 **BIM連携**: IFC/CDEからの実取込は未実装。部材マスタはSeedの架空データ。
 - 🔁 **外部連携**: 原価・購買・工程システムとのAPI/CSV連携、Teams/メール通知、夜間バッチは未実装。
 - 🏢 **複数現場**: 現場1件のみ。支店・全社の3階層集約は未実装。
@@ -273,11 +292,11 @@ pnpm dev:web
 | --- | ------------------------------------------------------- | ------------------------------------------------- |
 | 🎯  | [要件・MVP範囲](docs/legacy-mvp/requirements.md)        | 目的、利用者、主要3フロー、対象外、受入条件       |
 | 🏗️  | [アーキテクチャ](docs/legacy-mvp/architecture.md)       | 全体像、計算パイプライン、ADR、セキュリティ       |
-| 🗄️  | [データベース](docs/database.md)                        | 14テーブル、Migration、Seed、バックアップ/復旧    |
+| 🗄️  | [データベース](docs/database.md)                        | 15テーブル、Migration、Seed、バックアップ/復旧    |
 | 🌐  | [API](docs/api.md)                                      | 認証、エラー形式、エンドポイント、計算式          |
 | 🧪  | [テスト](docs/test.md)                                  | 実行コマンド、結果、カバレッジの境界              |
 | 🚀  | [配備・運用](docs/deployment.md)                        | ローカル/Preview、Secrets、スモーク、ロールバック |
-| 🌐  | [ドメイン/Access設計](docs/cloudflare-domain-access.md) | サブドメイン候補、Access2名、ロール設計（提案）   |
+| 🌐  | [ドメイン/Access設計](docs/cloudflare-domain-access.md) | サブドメイン、Access 2名、ロール設計              |
 | 🎨  | [UI設計（OpenDesign）](docs/design/README.md)           | 画面構成、デザイン判断、実装との対応              |
 | 🗺️  | [Backlog](docs/backlog.md)                              | P1〜P3の改善項目                                  |
 

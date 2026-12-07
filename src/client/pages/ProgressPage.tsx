@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import type { DashboardDto, ElementListDto, ProgressEventDto } from '../../shared/types';
+import type { DashboardDto, ElementListDto, MeDto, ProgressEventDto } from '../../shared/types';
 import { api } from '../api';
 import { messageOf, useApiData, useToast } from '../hooks';
 import type { ProjectLite } from '../components/AppShell';
 import { ErrorPanel, PageHeader, SkeletonPanel, Spinner, Toast } from '../components/States';
 import { PendingList } from '../components/DashboardParts';
+import { Tabs, type TabItem } from '../components/Tabs';
 import { EVENT_LABEL, formatDate, formatOku, ruleEventOptions, RULE_LABEL } from '../format';
 import { Icon } from '../components/Icon';
 
@@ -20,7 +21,14 @@ const STATUS_LABEL: Record<ProgressEventDto['status'], string> = {
   rejected: '却下',
 };
 
-export function ProgressPage({ project }: { project: ProjectLite }) {
+type ProgressTab = 'submit' | 'history';
+
+const PROGRESS_TABS: TabItem[] = [
+  { id: 'submit', label: '起票・承認待ち', icon: 'check' },
+  { id: 'history', label: '最近の起票', icon: 'clock' },
+];
+
+export function ProgressPage({ project, me }: { project: ProjectLite; me: MeDto }) {
   const { data, loading, error, refresh } = useApiData<ProgressData>(async () => {
     const [dashboard, elements, events] = await Promise.all([
       api.dashboard(project.id),
@@ -30,6 +38,7 @@ export function ProgressPage({ project }: { project: ProjectLite }) {
     return { dashboard, elements, events: events.events };
   }, [project.id]);
   const toast = useToast();
+  const [tab, setTab] = useState<ProgressTab>('submit');
 
   const [elementId, setElementId] = useState('');
   const [eventType, setEventType] = useState<'start' | 'complete' | 'quantity'>('complete');
@@ -167,7 +176,7 @@ export function ProgressPage({ project }: { project: ProjectLite }) {
   const afterAsOf = occurredOn > data.dashboard.asOf;
 
   return (
-    <>
+    <div className={`page progress-page tab-${tab}`}>
       {header}
       {toast.toast ? (
         <Toast tone={toast.toast.tone} title={toast.toast.title} onClose={toast.clear}>
@@ -175,7 +184,17 @@ export function ProgressPage({ project }: { project: ProjectLite }) {
         </Toast>
       ) : null}
 
-      <div className="grid-2" style={{ gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,1fr)' }}>
+      <Tabs
+        items={PROGRESS_TABS}
+        value={tab}
+        onChange={(id) => setTab(id as ProgressTab)}
+        ariaLabel="起票と履歴"
+      />
+
+      <div
+        className="grid-2 progress-grid"
+        style={{ gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,1fr)' }}
+      >
         <div className="card pad">
           <div className="section-head" style={{ margin: '0 0 12px' }}>
             <h2>完了確定を起票</h2>
@@ -336,71 +355,78 @@ export function ProgressPage({ project }: { project: ProjectLite }) {
             <h2>承認待ち</h2>
             <span className="hint">{data.dashboard.pending.count}件</span>
           </div>
-          <PendingList items={data.dashboard.pending.items} busyId={busyId} onDecide={decide} />
+          <PendingList
+            items={data.dashboard.pending.items}
+            busyId={busyId}
+            onDecide={decide}
+            canApprove={me.role === 'admin'}
+          />
           <div className="note">
             承認・却下は監査ログに記録されます。承認すると当日のスナップショットを再計算します。
           </div>
         </div>
       </div>
 
-      <div className="section-head">
-        <h2>最近の起票</h2>
-        <span className="hint">直近100件 ・ 承認待ちを含む</span>
-      </div>
-      <div className="card table-card">
-        {data.events.length === 0 ? (
-          <div className="pad">
-            <div className="empty">
-              <div className="big">
-                <Icon name="clock" size={24} />
+      <div className="history-section">
+        <div className="section-head">
+          <h2>最近の起票</h2>
+          <span className="hint">直近8件 / 全{data.events.length}件 ・ 承認待ちを含む</span>
+        </div>
+        <div className="card table-card">
+          {data.events.length === 0 ? (
+            <div className="pad">
+              <div className="empty">
+                <div className="big">
+                  <Icon name="clock" size={24} />
+                </div>
+                <b>完了確定はまだありません</b>
+                <div className="empty-body">最初の部材を起票すると、ここに履歴が表示されます。</div>
               </div>
-              <b>完了確定はまだありません</b>
-              <div className="empty-body">最初の部材を起票すると、ここに履歴が表示されます。</div>
             </div>
-          </div>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>部材</th>
-                <th>イベント</th>
-                <th>完了日</th>
-                <th>数量</th>
-                <th>状態</th>
-                <th>起票者 / 承認者</th>
-                <th>メモ</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.events.slice(0, 30).map((event) => (
-                <tr key={event.id}>
-                  <td>{event.elementName}</td>
-                  <td>{EVENT_LABEL[event.eventType]}</td>
-                  <td className="num">{formatDate(event.occurredOn)}</td>
-                  <td className="num">{event.quantity ?? '—'}</td>
-                  <td>
-                    <span
-                      className={`pill ${
-                        event.status === 'approved'
-                          ? 'ok'
-                          : event.status === 'pending'
-                            ? 'warn'
-                            : 'bad'
-                      }`}
-                    >
-                      {STATUS_LABEL[event.status]}
-                    </span>
-                  </td>
-                  <td className="m">
-                    {event.submittedBy} / {event.approvedBy ?? '—'}
-                  </td>
-                  <td className="m">{event.note || '—'}</td>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>部材</th>
+                  <th>イベント</th>
+                  <th>完了日</th>
+                  <th>数量</th>
+                  <th>状態</th>
+                  <th>起票者 / 承認者</th>
+                  <th>メモ</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+              </thead>
+              <tbody>
+                {data.events.slice(0, 8).map((event) => (
+                  <tr key={event.id}>
+                    <td>{event.elementName}</td>
+                    <td>{EVENT_LABEL[event.eventType]}</td>
+                    <td className="num">{formatDate(event.occurredOn)}</td>
+                    <td className="num">{event.quantity ?? '—'}</td>
+                    <td>
+                      <span
+                        className={`pill ${
+                          event.status === 'approved'
+                            ? 'ok'
+                            : event.status === 'pending'
+                              ? 'warn'
+                              : 'bad'
+                        }`}
+                      >
+                        {STATUS_LABEL[event.status]}
+                      </span>
+                    </td>
+                    <td className="m">
+                      {event.submittedBy} / {event.approvedBy ?? '—'}
+                    </td>
+                    <td className="m">{event.note || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
       </div>
-    </>
+    </div>
   );
 }

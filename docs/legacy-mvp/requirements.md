@@ -69,7 +69,7 @@
 
 ## 4.1 認証・アカウント（2名限定）
 
-- **Cloudflare Access**: `evm-stg.mirai-dx-platform.com` / `evm.mirai-dx-platform.com` をAccessで保護し、`ADMIN_EMAIL` と `USER_EMAIL` の2名だけを許可する。実値はSecretで設定し、リポジトリに保存しない。
+- **Cloudflare Access**: `evm-stg.mirai-dx-platform.com` をAccessで保護し（`evm.mirai-dx-platform.com` は D25 第1段階が使用中で、旧MVPでは使わない。Access の適用は別の承認PR #29）、`ADMIN_EMAIL` と `USER_EMAIL` の2名だけを許可する。実値はSecretで設定し、リポジトリに保存しない。
 - **アプリ内ロール**: `app_users`（Migration 002）で `admin` / `user` を管理。
   - `user`（利用者）: ダッシュボード閲覧、完了確定の起票、承認待ちの閲覧。
   - `admin`（承認者・管理者）: 承認/却下、原価、対策、再ベースライン、監査、Seed。

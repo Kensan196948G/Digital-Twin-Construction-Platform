@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/server/app';
-import { seedDemo } from '../../src/server/domain/demo';
+import { seedDemo, type DemoUser } from '../../src/server/domain/demo';
 import { sha256Hex } from '../../src/server/auth';
 import {
   createD1AdapterTestDatabase,
@@ -11,6 +11,10 @@ import {
 
 const PASSWORD = 'test-password';
 const SESSION_SECRET = 'test-session-secret-0123456789abcdef';
+const TEST_USERS: DemoUser[] = [
+  { email: 'admin@test.local', role: 'admin', displayName: '管理者' },
+  { email: 'user@test.local', role: 'user', displayName: '利用者' },
+];
 
 type Factory = () => Promise<TestDatabase>;
 
@@ -22,7 +26,7 @@ async function runSuite(factory: Factory, label: string): Promise<void> {
 
     beforeAll(async () => {
       database = await factory();
-      await seedDemo(database.db);
+      await seedDemo(database.db, { users: TEST_USERS });
       const passwordSha256 = await sha256Hex(PASSWORD);
       app = createApp({
         db: database.db,
@@ -31,6 +35,9 @@ async function runSuite(factory: Factory, label: string): Promise<void> {
           passwordSha256,
           sessionSecret: SESSION_SECRET,
           demoMode: true,
+          authMode: 'password',
+          adminEmail: 'admin@test.local',
+          userEmail: 'user@test.local',
         },
       });
     });

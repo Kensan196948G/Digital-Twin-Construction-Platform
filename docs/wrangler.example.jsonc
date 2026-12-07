@@ -3,7 +3,8 @@
   // このセッションのハーネスポリシー（DEPLOY=critical=deny）により、リポジトリ直下への
   // `wrangler.jsonc` 作成と `wrangler deploy` は実行できませんでした。
   // 許可後にこのファイルを `wrangler.jsonc` としてコピーしてください。
-  // D1 は作成済み（dtcp-5d-evm-preview / APAC / 001_initial 適用済み・projects 0）。
+  // D1 は作成済み（dtcp-5d-evm-preview / APAC / 001_initial + 002_app_users 適用済み・projects 0）。
+  // ADMIN_EMAIL / USER_EMAIL は Secret（wrangler secret put）で設定する。値はここに書かない。
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "dtcp-5d-evm-preview",
   "main": "dist/worker.js",
@@ -14,6 +15,15 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"],
   },
+  // Access経由のカスタムドメインのみ公開する（workers.dev を閉じる）
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "evm-stg.mirai-dx-platform.com",
+      "custom_domain": true,
+    },
+  ],
   "d1_databases": [
     {
       "binding": "DB",
@@ -24,6 +34,9 @@
   "vars": {
     "APP_ENV": "preview",
     "DEMO_MODE": "1",
+    "AUTH_MODE": "access",
+    // Access の team domain（例: team.cloudflareaccess.com）。ACCESS_AUD は Secret で設定する。
+    "ACCESS_TEAM_DOMAIN": "<team>.cloudflareaccess.com",
   },
   "observability": {
     "enabled": true,

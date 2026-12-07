@@ -24,6 +24,7 @@
 | `corrective_actions`   | 対策記録           | 原因・対策・責任者・期限・決定                                  |
 | `project_thresholds`   | 判定閾値           | warn/action/EAC超過/継続日数                                    |
 | `audit_log`            | 監査証跡           | entity, action, actor, detail（追記のみ）                       |
+| `app_users`            | Accessユーザー     | email, role（admin/user）, is_active。Migration 002             |
 | `schema_migrations`    | Migration履歴      | version, applied_at                                             |
 
 関係:
@@ -42,6 +43,7 @@ pnpm db:migrate
 
 - 適用済みの環境で再実行すると `skip` と表示され、二重適用しない。
 - ローカル/CIのテストDBは、テストヘルパーが `DROP SCHEMA public CASCADE; CREATE SCHEMA public;` してから適用する。**DB名が `dtcp_test` で始まる場合のみ**実行するガードがある。
+- `002_app_users.sql`: Accessのメールとアプリ内ロールの対応。追加型。既存プロジェクトがある場合も `seedDemo` が `app_users` をupsertする。
 - Cloudflare D1:
   ```bash
   wrangler d1 execute dtcp-5d-evm-preview --remote --file=db/migrations/001_initial.sql
