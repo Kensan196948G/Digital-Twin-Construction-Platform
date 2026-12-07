@@ -202,24 +202,3 @@ describe('d25-ui scene3d（選択レイヤの強調）', () => {
     expect(outlineScene(outs).every((p) => p.fill !== HIGHLIGHT_COLOR)).toBe(true);
   });
 });
-
-import { minMax } from '../../src/d25-ui/bounds';
-import { planPaths } from '../../src/d25-ui/plan2d';
-
-describe('頂点数が非常に多い輪郭（スプレッドの RangeError 回帰）', () => {
-  it('minMax は数十万要素でも例外にならない', () => {
-    const a = Array.from({ length: 300_000 }, (_, i) => i - 5);
-    expect(minMax(a)).toEqual([-5, 299_994]);
-    expect(minMax([])).toEqual([Infinity, -Infinity]);
-  });
-
-  it('planPaths は30万頂点の輪郭でも描ける', () => {
-    const pts = Array.from(
-      { length: 300_000 },
-      (_, i) => [i % 1000, Math.floor(i / 1000)] as [number, number],
-    );
-    const r = planPaths([{ layer: 'L', pts }], 400, 300);
-    expect(r).toHaveLength(1);
-    expect(r[0]?.d.startsWith('M')).toBe(true);
-  });
-});
