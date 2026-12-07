@@ -1,6 +1,21 @@
 // 単一HTML（通信なし）をビルドする。出力: dist/d25/drawing-to-5d.html
 import { build } from 'esbuild';
+import { execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
+
+/** 配備物とコミットの照合用。環境変数 D25_BUILD_COMMIT（CI等）→ git の順。取れなければ unknown。 */
+function commitOf() {
+  const env = process.env.D25_BUILD_COMMIT;
+  if (env && /^[0-9a-f]{7,40}$/.test(env)) return env;
+  try {
+    return execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString()
+      .trim();
+  } catch {
+    return 'unknown';
+  }
+}
+const commit = commitOf();
 
 const css = `
 body{margin:0;font-family:"Yu Gothic UI","Yu Gothic","Noto Sans JP",sans-serif;color:#12304A;background:#EAF3FB}
@@ -37,7 +52,22 @@ const out = await build({
   write: false,
 });
 const js = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Drawing-to-5D</title><style>${css}</style></head><body><div id="app"></div><script>${js}</script></body></html>`;
+const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="d25-build-commit" content="${commit}"><title>Drawing-to-5D</title><style>${css}</style></head><body><div id="app"></div><script>${js}</script></body></html>`;
 mkdirSync('dist/d25', { recursive: true });
 writeFileSync('dist/d25/drawing-to-5d.html', html);
-console.log(`dist/d25/drawing-to-5d.html ${html.length} bytes`);
+// 静的ホスティング用: ルートで開けるようにし、通信なしをCSPでも強制する（connect-src 'none'）
+writeFileSync('dist/d25/index.html', html);
+writeFileSync(
+  'dist/d25/_headers',
+  [
+    '/*',
+    "  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    '  X-Content-Type-Options: nosniff',
+    '  Referrer-Policy: no-referrer',
+    '  X-Frame-Options: DENY',
+    '  Cache-Control: no-cache',
+    '',
+  ].join('\n'),
+);
+writeFileSync('dist/d25/version.json', JSON.stringify({ app: 'drawing-to-5d', commit }) + '\n');
+console.log(`dist/d25/drawing-to-5d.html ${html.length} bytes commit=${commit.slice(0, 12)}`);
