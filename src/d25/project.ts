@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { verifyChain } from './audit';
 import { D25Error } from './errors';
+import { evRate } from './evm';
 import { SECTION_ID_RE } from './section-id';
 import { SCHEMA_VERSION, type Site } from './types';
 
@@ -217,15 +218,33 @@ export async function loadProject(raw: unknown): Promise<LoadResult> {
         a.type === type &&
         (a as { target?: string }).target === p.sectionId &&
         (a as { before?: unknown }).before === (p.state === 'approved' ? p.evBefore : p.evAfter) &&
-        (a as { after?: unknown }).after === (p.state === 'approved' ? p.evAfter : p.evBefore),
+        (a as { after?: unknown }).after === (p.state === 'approved' ? p.evAfter : p.evBefore) &&
+        // 承認者は監査記録の操作者と一致していること（approver の書き換えを拒否）
+        (p.state !== 'approved' || (a as { actor?: unknown }).actor === p.approver),
     );
     if (idx < 0) problems.push(`監査記録なし:progress:${p.id}`);
     else used.add(idx);
   }
-  if (problems.length) throw new D25Error('E-STO-003', problems);
-
+  // EV を決める値（qty・event）が承認時のEV率と一致すること。区分ごとに承認の順に再計算し、
+  // 保存された evBefore/evAfter（監査記録と照合済み）と突き合わせる（ハッシュを再計算しない書き換えを拒否）
+  const approvedSoFar = new Map<string, typeof site.progress>();
+  for (const p of site.progress) {
+    if (p.state !== 'approved') continue;
+    const sec = site.sections.find((x) => x.id === p.sectionId);
+    if (!sec) continue;
+    const prior = approvedSoFar.get(p.sectionId) ?? [];
+    const rate = (list: typeof site.progress) => evRate({ ...site, progress: list }, sec);
+    if (
+      Math.abs(rate(prior) - p.evBefore) > 1e-6 ||
+      Math.abs(rate([...prior, p]) - p.evAfter) > 1e-6
+    )
+      problems.push(`出来形の値が承認時と一致しません:progress:${p.id}`);
+    approvedSoFar.set(p.sectionId, [...prior, p]);
+  }
+  // 監査ログのハッシュ連鎖の破れは、記録との突き合わせより先に報告する
   const broken = await verifyChain(site.audit);
   if (broken !== null) throw new D25Error('E-AUD-001', { seq: broken });
+  if (problems.length) throw new D25Error('E-STO-003', problems);
 
   const totals = new Map<string, number>();
   for (const a of site.budget.allocations)

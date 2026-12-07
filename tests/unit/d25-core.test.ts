@@ -544,6 +544,18 @@ describe('レビュー指摘の回帰', () => {
     dup.progress.push({ ...dup.progress[0]!, id: 'p2' });
     await expectCode(loadProject(dup), 'E-STO-003');
   });
+  it('承認済みの qty・approver の書き換え（ハッシュ再計算なし）は読込で拒否する', async () => {
+    const ok = JSON.parse(
+      JSON.stringify(await approve(await sub(makeSite()), owner, 'p1', T1)),
+    ) as Site;
+    await expect(loadProject(JSON.parse(JSON.stringify(ok)))).resolves.toBeTruthy();
+    const qty = JSON.parse(JSON.stringify(ok)) as Site;
+    qty.progress[0]!.qty = qty.progress[0]!.qty * 10;
+    await expectCode(loadProject(qty), 'E-STO-003');
+    const who = JSON.parse(JSON.stringify(ok)) as Site;
+    who.progress[0]!.approver = 'someone-else';
+    await expectCode(loadProject(who), 'E-STO-003');
+  });
   it('判定境界（cpi・eacR・tcpi）と確からしさ境界', () => {
     const k = {
       ...calc(makeSite()),
