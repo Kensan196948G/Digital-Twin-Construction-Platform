@@ -33,6 +33,7 @@ import {
   createRateLimiter,
   createSessionToken,
   normalizeHash,
+  parseServiceTokenIds,
   requireAdmin,
   requireAuth,
   sessionCookie,
@@ -129,6 +130,9 @@ export function createApp(deps: AppDeps): Hono<{ Variables: { user: SessionUser 
   const app = new Hono<{ Variables: { user: SessionUser } }>();
   const rateLimiter = createRateLimiter();
   const configError = validateConfig(config);
+  // スモークが版数とコミットを確認できるよう、未設定時も既定値を返す。
+  const appVersion = (config.appVersion ?? '').trim() || 'dev';
+  const appCommit = (config.appCommit ?? '').trim() || 'unknown';
 
   app.use('*', async (c, next) => {
     await next();
@@ -148,9 +152,21 @@ export function createApp(deps: AppDeps): Hono<{ Variables: { user: SessionUser 
         appEnv: config.appEnv,
         configReady: configError === null,
         time: nowIso(clock()),
+        version: appVersion,
+        commit: appCommit,
+        db: 'ok',
       });
     } catch {
-      return c.json({ ok: false, message: 'database unavailable' }, 503);
+      return c.json(
+        {
+          ok: false,
+          message: 'database unavailable',
+          version: appVersion,
+          commit: appCommit,
+          db: 'error',
+        },
+        503,
+      );
     }
   });
 
@@ -680,6 +696,9 @@ export function appConfigFromEnv(env: Record<string, string | undefined>): AppCo
     userEmail: env.USER_EMAIL ?? (authMode === 'access' ? '' : 'user@example.com'),
     accessTeamDomain: env.ACCESS_TEAM_DOMAIN ?? '',
     accessAud: env.ACCESS_AUD ?? '',
+    accessServiceTokenIds: parseServiceTokenIds(env.ACCESS_SERVICE_TOKEN_IDS),
+    appVersion: (env.APP_VERSION ?? '').trim() || 'dev',
+    appCommit: (env.APP_COMMIT ?? '').trim() || 'unknown',
   };
 }
 

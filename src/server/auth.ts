@@ -7,6 +7,7 @@ import type { MiddlewareHandler } from 'hono';
 import {
   ACCESS_JWT_HEADER,
   isValidTeamDomain,
+  serviceTokenIdentity,
   verifyAccessJwt,
   type AccessKeyProvider,
 } from './access-jwt';
@@ -29,6 +30,16 @@ export interface AppConfig {
   accessTeamDomain?: string;
   /** access モードで必須。Access アプリの AUD タグ */
   accessAud?: string;
+  /**
+   * access モードで管理者として許可する Cloudflare Access サービストークンの Client ID
+   * （JWT の common_name）。未設定・空ならサービストークンは一切許可しない（既定: 空）。
+   * ここに載せた非人間IDは app_users を経由せず admin として通るため、自動スモーク等に限定する。
+   */
+  accessServiceTokenIds?: string[];
+  /** /api/health が返すアプリ版数（既定: 'dev'） */
+  appVersion?: string;
+  /** /api/health が返すコミット（既定: 'unknown'） */
+  appCommit?: string;
 }
 
 export interface SessionUser {
@@ -38,6 +49,15 @@ export interface SessionUser {
 
 export function normalizeHash(value: string | undefined): string {
   return (value ?? '').trim().toLowerCase();
+}
+
+/** カンマ区切りのサービストークンID（Client ID）を読む。空白と空要素は落とし、重複を除く。 */
+export function parseServiceTokenIds(value: string | undefined): string[] {
+  const ids = (value ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter((id) => id.length > 0);
+  return [...new Set(ids)];
 }
 
 export function validateConfig(config: AppConfig): string | null {
@@ -186,6 +206,10 @@ export function requireAuth(
   rateLimiter: RateLimiter,
   accessKeys?: AccessKeyProvider,
 ): MiddlewareHandler<{ Variables: { user: SessionUser } }> {
+  // allowlist は登録時に一度だけ正規化する。未設定なら空集合 = サービストークンは全て拒否（fail closed）。
+  const allowedServiceTokenIds = new Set(
+    (config.accessServiceTokenIds ?? []).map((id) => id.trim()).filter((id) => id.length > 0),
+  );
   return async (c, next) => {
     if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
       const origin = c.req.header('origin');
@@ -240,6 +264,27 @@ export function requireAuth(
           },
           401,
         );
+      }
+      if (verified.kind === 'service') {
+        // 人間の認証強度は下げない。サービストークンは allowlist（Client ID の完全一致）に
+        // 載っている場合だけ、非人間の管理者として通す（app_users は参照しない）。
+        if (!allowedServiceTokenIds.has(verified.serviceTokenId)) {
+          return c.json(
+            {
+              error: {
+                code: 'service_not_allowed',
+                message: 'このサービストークンは許可されていません',
+              },
+            },
+            403,
+          );
+        }
+        c.set('user', {
+          email: serviceTokenIdentity(verified.serviceTokenId),
+          role: 'admin',
+        });
+        await next();
+        return;
       }
       const email = verified.email;
       const rows = await db.all<AppUserRow>(

@@ -18,6 +18,8 @@ export interface TestAccess {
     options?: { kid?: string; alg?: string; wrongKey?: boolean },
   ): Promise<string>;
   token(email: string, overrides?: Record<string, unknown>): Promise<string>;
+  /** 人間の email を持たず common_name（Client ID）だけを持つサービストークン JWT。 */
+  serviceToken(serviceTokenId: string, overrides?: Record<string, unknown>): Promise<string>;
 }
 
 export async function createTestAccess(): Promise<TestAccess> {
@@ -64,5 +66,20 @@ export async function createTestAccess(): Promise<TestAccess> {
       ...overrides,
     });
   }
-  return { keys, sign, token };
+
+  async function serviceToken(
+    serviceTokenId: string,
+    overrides: Record<string, unknown> = {},
+  ): Promise<string> {
+    const now = Math.floor(Date.now() / 1000);
+    return sign({
+      iss: `https://${TEAM_DOMAIN}`,
+      aud: [AUD],
+      common_name: serviceTokenId,
+      iat: now,
+      exp: now + 3600,
+      ...overrides,
+    });
+  }
+  return { keys, sign, token, serviceToken };
 }

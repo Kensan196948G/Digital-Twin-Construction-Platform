@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/server/app';
 import { seedDemo, type DemoUser } from '../../src/server/domain/demo';
+import type { Db } from '../../src/server/store/types';
 import { AUD, TEAM_DOMAIN, createTestAccess, type TestAccess } from '../helpers/access';
 import { createSqliteTestDatabase, type TestDatabase } from '../helpers/db';
 
 const ADMIN = 'admin@test.local';
 const USER = 'user@test.local';
+const SERVICE_ID = 'svc-smoke-client';
 const USERS: DemoUser[] = [
   { email: ADMIN, role: 'admin', displayName: '管理者' },
   { email: USER, role: 'user', displayName: '利用者' },
@@ -32,6 +34,9 @@ describe('Cloudflare Access mode / role authorization (sqlite)', () => {
         userEmail: USER,
         accessTeamDomain: TEAM_DOMAIN,
         accessAud: AUD,
+        accessServiceTokenIds: [SERVICE_ID],
+        appVersion: '1.2.3',
+        appCommit: 'abc1234',
       },
       accessKeys: access.keys,
     });
@@ -47,6 +52,21 @@ describe('Cloudflare Access mode / role authorization (sqlite)', () => {
       headers: {
         'content-type': 'application/json',
         ...(email ? { 'cf-access-jwt-assertion': await access.token(email) } : {}),
+        ...(init.headers ?? {}),
+      },
+    });
+  }
+
+  async function callAsService(
+    serviceTokenId: string,
+    path: string,
+    init: RequestInit = {},
+  ): Promise<Response> {
+    return app.request(path, {
+      ...init,
+      headers: {
+        'content-type': 'application/json',
+        'cf-access-jwt-assertion': await access.serviceToken(serviceTokenId),
         ...(init.headers ?? {}),
       },
     });
@@ -189,6 +209,148 @@ describe('Cloudflare Access mode / role authorization (sqlite)', () => {
     expect(audit.status).toBe(200);
     const auditBody = (await audit.json()) as { entries: Array<{ action: string }> };
     expect(auditBody.entries.some((entry) => entry.action === 'approve')).toBe(true);
+  });
+
+  it('allowlist に載ったサービストークンは admin として /api/me と管理APIを通る', async () => {
+    const me = await callAsService(SERVICE_ID, '/api/me');
+    expect(me.status).toBe(200);
+    const body = (await me.json()) as { email: string; role: string; authMode: string };
+    expect(body.email).toBe(`service-token:${SERVICE_ID}`);
+    expect(body.role).toBe('admin');
+    expect(body.authMode).toBe('access');
+
+    // 管理者のみ実行できる API（スナップショット再計算）も通る
+    const recalc = await callAsService(SERVICE_ID, '/api/projects/proj-demo-5d/recalculate', {
+      method: 'POST',
+    });
+    expect(recalc.status).toBe(200);
+    const dashboard = (await recalc.json()) as { metrics: { bac: number } };
+    expect(dashboard.metrics.bac).toBeGreaterThan(0);
+  });
+
+  it('allowlist に無いサービストークンは 403 service_not_allowed', async () => {
+    const response = await callAsService('svc-not-allowed', '/api/projects');
+    expect(response.status).toBe(403);
+    const body = (await response.json()) as { error: { code: string } };
+    expect(body.error.code).toBe('service_not_allowed');
+
+    // 管理APIもミドルウェアで拒否され、ルートに到達しない
+    const adminApi = await callAsService(
+      'svc-not-allowed',
+      '/api/projects/proj-demo-5d/recalculate',
+      {
+        method: 'POST',
+      },
+    );
+    expect(adminApi.status).toBe(403);
+    const adminBody = (await adminApi.json()) as { error: { code: string } };
+    expect(adminBody.error.code).toBe('service_not_allowed');
+  });
+
+  it('ACCESS_SERVICE_TOKEN_IDS 未設定ならサービストークンは拒否し、人間は従来どおり通る', async () => {
+    const defaultApp = createApp({
+      db: database.db,
+      config: {
+        appEnv: 'preview',
+        passwordSha256: '',
+        sessionSecret: '',
+        demoMode: true,
+        authMode: 'access',
+        adminEmail: ADMIN,
+        userEmail: USER,
+        accessTeamDomain: TEAM_DOMAIN,
+        accessAud: AUD,
+      },
+      accessKeys: access.keys,
+    });
+    const service = await defaultApp.request('/api/projects', {
+      headers: { 'cf-access-jwt-assertion': await access.serviceToken(SERVICE_ID) },
+    });
+    expect(service.status).toBe(403);
+    const serviceBody = (await service.json()) as { error: { code: string } };
+    expect(serviceBody.error.code).toBe('service_not_allowed');
+
+    const human = await defaultApp.request('/api/me', {
+      headers: { 'cf-access-jwt-assertion': await access.token(ADMIN) },
+    });
+    expect(human.status).toBe(200);
+  });
+
+  it('/api/health は version / commit 未設定時に dev / unknown を返す', async () => {
+    const defaultApp = createApp({
+      db: database.db,
+      config: {
+        appEnv: 'local',
+        passwordSha256: '',
+        sessionSecret: '',
+        demoMode: false,
+        authMode: 'password',
+        adminEmail: ADMIN,
+        userEmail: USER,
+      },
+    });
+    const response = await defaultApp.request('/api/health');
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { version: string; commit: string; db: string };
+    expect(body.version).toBe('dev');
+    expect(body.commit).toBe('unknown');
+    expect(body.db).toBe('ok');
+  });
+
+  it('/api/health は version・commit・db を既存フィールドを変えずに返す', async () => {
+    const response = await app.request('/api/health');
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      ok: boolean;
+      appEnv: string;
+      configReady: boolean;
+      time: string;
+      version: string;
+      commit: string;
+      db: string;
+    };
+    expect(body.ok).toBe(true);
+    expect(body.appEnv).toBe('preview');
+    expect(body.configReady).toBe(true);
+    expect(typeof body.time).toBe('string');
+    expect(body.version).toBe('1.2.3');
+    expect(body.commit).toBe('abc1234');
+    expect(body.db).toBe('ok');
+  });
+
+  it('/api/health は DB に接続できない場合 503 で db=error を返す', async () => {
+    const failing = async () => {
+      throw new Error('database unavailable');
+    };
+    const brokenDb = { all: failing, run: failing, batch: failing } as unknown as Db;
+    const brokenApp = createApp({
+      db: brokenDb,
+      config: {
+        appEnv: 'preview',
+        passwordSha256: '',
+        sessionSecret: '',
+        demoMode: false,
+        authMode: 'password',
+        adminEmail: ADMIN,
+        userEmail: USER,
+        appVersion: '1.2.3',
+        appCommit: 'abc1234',
+      },
+    });
+    const response = await brokenApp.request('/api/health');
+    expect(response.status).toBe(503);
+    const body = (await response.json()) as {
+      ok: boolean;
+      message: string;
+      version: string;
+      commit: string;
+      db: string;
+    };
+    expect(body.ok).toBe(false);
+    expect(body.message).toBe('database unavailable');
+    expect(body.version).toBe('1.2.3');
+    expect(body.commit).toBe('abc1234');
+    expect(body.db).toBe('error');
   });
 
   it('AccessモードのログアウトはCloudflare AccessのURLを返す', async () => {

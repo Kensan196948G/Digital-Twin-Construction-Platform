@@ -12,7 +12,86 @@ describe('Access JWT 検証', () => {
 
   it('正しい JWT は email を返す（小文字化）', async () => {
     const r = await verifyAccessJwt(await t.token('Admin@Test.Local'), cfg, t.keys);
-    expect(r).toEqual({ ok: true, email: 'admin@test.local' });
+    expect(r).toEqual({ ok: true, kind: 'user', email: 'admin@test.local' });
+  });
+
+  it('サービストークン JWT（email なし・common_name あり）は service identity を返す', async () => {
+    expect(await verifyAccessJwt(await t.serviceToken('svc-smoke-1'), cfg, t.keys)).toEqual({
+      ok: true,
+      kind: 'service',
+      serviceTokenId: 'svc-smoke-1',
+      email: 'service-token:svc-smoke-1',
+    });
+    // 前後の空白は落とし、allowlist と完全一致で照合できる形にする
+    const padded = await t.serviceToken('  svc-smoke-2  ');
+    expect(await verifyAccessJwt(padded, cfg, t.keys)).toEqual({
+      ok: true,
+      kind: 'service',
+      serviceTokenId: 'svc-smoke-2',
+      email: 'service-token:svc-smoke-2',
+    });
+    // email と common_name が両方ある場合は従来どおり人間として扱う（優先順位を固定する）
+    const both = await t.sign({
+      iss: `https://${TEAM_DOMAIN}`,
+      aud: [AUD],
+      email: 'Human@Test.Local',
+      common_name: 'svc-smoke-3',
+      exp: Math.floor(Date.now() / 1000) + 600,
+    });
+    expect(await verifyAccessJwt(both, cfg, t.keys)).toEqual({
+      ok: true,
+      kind: 'user',
+      email: 'human@test.local',
+    });
+  });
+
+  it('email も common_name も無い JWT は失敗する', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const base = { iss: `https://${TEAM_DOMAIN}`, aud: [AUD], exp: now + 600 };
+    const reason = async (claims: Record<string, unknown>) =>
+      (await verifyAccessJwt(await t.sign(claims), cfg, t.keys)) as { reason?: string };
+    expect(await reason(base)).toEqual({ ok: false, reason: 'email' });
+    expect(await reason({ ...base, common_name: '' })).toEqual({ ok: false, reason: 'email' });
+    expect(await reason({ ...base, common_name: '   ' })).toEqual({ ok: false, reason: 'email' });
+    expect(await reason({ ...base, common_name: 123 })).toEqual({ ok: false, reason: 'email' });
+    // メール形式が不正なものはサービス扱いにせず fail closed（従来どおり）
+    expect(await reason({ ...base, email: 'not-an-email', common_name: 'svc-1' })).toEqual({
+      ok: false,
+      reason: 'email',
+    });
+  });
+
+  it('サービストークンでも署名・iss・aud・exp・nbf の検証を必ず通す', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    expect(
+      await verifyAccessJwt(await t.serviceToken('svc-1', { aud: ['other'] }), cfg, t.keys),
+    ).toEqual({ ok: false, reason: 'aud' });
+    expect(
+      await verifyAccessJwt(
+        await t.serviceToken('svc-1', { iss: 'https://evil.cloudflareaccess.com' }),
+        cfg,
+        t.keys,
+      ),
+    ).toEqual({ ok: false, reason: 'iss' });
+    expect(
+      await verifyAccessJwt(await t.serviceToken('svc-1', { exp: now - 3600 }), cfg, t.keys),
+    ).toEqual({ ok: false, reason: 'expired' });
+    expect(
+      await verifyAccessJwt(await t.serviceToken('svc-1', { nbf: now + 3600 }), cfg, t.keys),
+    ).toEqual({ ok: false, reason: 'not_yet_valid' });
+    const forged = await t.sign(
+      {
+        iss: `https://${TEAM_DOMAIN}`,
+        aud: [AUD],
+        common_name: 'svc-1',
+        exp: now + 600,
+      },
+      { wrongKey: true },
+    );
+    expect(await verifyAccessJwt(forged, cfg, t.keys)).toEqual({
+      ok: false,
+      reason: 'signature',
+    });
   });
 
   it('トークンなし・形式不正・alg=none・HS256 を拒否する', async () => {
