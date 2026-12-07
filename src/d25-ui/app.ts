@@ -20,6 +20,8 @@ import {
   type Site,
 } from '../d25';
 import { demoSite } from './demo';
+import { restoreLocal, saveLocal } from './store';
+import { currentMonth, totalMonths, twinRows, twinSvg } from './twin';
 
 type Child = Node | string;
 type Attrs = Record<string, string | ((e: Event) => void)>;
@@ -61,6 +63,7 @@ interface State {
   user: string;
   msg: string;
   chain: string;
+  month: number;
 }
 
 const st: State = {
@@ -70,6 +73,7 @@ const st: State = {
   user: '現場担当A',
   msg: '',
   chain: '未検証',
+  month: 0,
 };
 
 const root = (): HTMLElement => document.getElementById('app') as HTMLElement;
@@ -81,6 +85,7 @@ async function act(fn: () => Promise<Site>): Promise<void> {
   try {
     st.site = await fn();
     st.msg = '';
+    void saveLocal(st.site);
   } catch (e) {
     st.msg = e instanceof D25Error ? `${e.message}（${e.code}）` : '処理に失敗しました。';
   }
@@ -455,10 +460,80 @@ function historyScreen(): HTMLElement {
   );
 }
 
+let timer: number | undefined;
+
+function twinScreen(): HTMLElement {
+  const total = totalMonths(st.site);
+  const m = st.month || currentMonth(st.site);
+  const rows = twinRows(st.site, m);
+  const slider = h('input', {
+    type: 'range',
+    min: '1',
+    max: String(total),
+    value: String(m),
+    'aria-label': '月',
+  }) as HTMLInputElement;
+  slider.addEventListener('input', () => {
+    st.month = Number(slider.value);
+    render();
+    document.querySelector<HTMLElement>('input[type=range]')?.focus();
+  });
+  const play = h(
+    'button',
+    {
+      class: 'btn pri',
+      onclick: () => {
+        if (timer !== undefined) {
+          clearInterval(timer);
+          timer = undefined;
+          return;
+        }
+        st.month = 1;
+        timer = window.setInterval(() => {
+          if (st.month >= total) {
+            clearInterval(timer);
+            timer = undefined;
+            return;
+          }
+          st.month += 1;
+          render();
+        }, 700);
+      },
+    },
+    '再生／停止',
+  );
+  return h(
+    'div',
+    { class: 'col' },
+    h(
+      'div',
+      { class: 'card' },
+      h('h3', {}, `4D（${m}か月目／全${total}か月、基準 ${currentMonth(st.site)}か月目）`),
+      twinSvg(rows, m) as unknown as Node,
+      h('div', { class: 'form' }, play, slider, h('span', {}, String(m))),
+      h(
+        'p',
+        { class: 'note' },
+        '色＝完了／施工中／承認待ち／計画。基準月より先は計画からの予測です。3D表示と動画書き出しは次段で実装します。',
+      ),
+    ),
+    h(
+      'div',
+      { class: 'card' },
+      table(
+        ['区分', '進捗', '状態'],
+        rows.map((r) => [r.id, `${r.progress.toFixed(1)}%`, r.phase]),
+      ),
+    ),
+  );
+}
+
 function body(): HTMLElement {
   switch (st.screen) {
     case 0:
       return workflow();
+    case 1:
+      return twinScreen();
     case 2:
       return dashboard();
     case 3:
@@ -541,3 +616,9 @@ function render(): void {
 }
 
 render();
+void restoreLocal().then((site) => {
+  if (!site) return;
+  st.site = site;
+  st.msg = '前回の作業を端末から復元しました。';
+  render();
+});
